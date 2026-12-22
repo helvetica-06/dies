@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.14.0';
+const VERSION = '1.14.1';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -1066,6 +1066,7 @@ function fitScreen() {
   const full = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
   const shortWindow = STANDALONE && /iP(hone|od|ad)/.test(navigator.userAgent) && full - innerHeight > 30;
   if (shortWindow) root.style.setProperty('--sb', '0px'); else root.style.removeProperty('--sb');
+  root.classList.toggle('short-win', shortWindow);
 }
 function screenDiag() {
   const i = safeInsets();

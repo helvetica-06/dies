@@ -293,3 +293,9 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .dayplan .chip { height: 40px; font-size: 15px; }
 .wc .wc-sum { margin-top: 4px; }
 .foot .diag { font-size: 11px; color: var(--mut); opacity: .7; }
+
+/* 아이폰 홈 화면 앱: 웹 화면 아래를 시스템이 이미 비워두므로(WebKit 버그 313800),
+   탭 바를 얇게 하고 아이콘·이름을 바닥 쪽으로 붙여 최대한 낮게 보이게 한다. */
+.short-win { --tabh: 48px; }
+.short-win #tabs { align-items: flex-end; padding-bottom: 2px; }
+.short-win #tabs button { justify-content: flex-end; }

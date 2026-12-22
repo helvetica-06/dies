@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.8.0';
+const VERSION = '1.9.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -187,7 +187,7 @@ function calendarHTML(folded) {
     if (st === 'o') cO++; else if (st === 'r') cR++; else if (st === 'x') cX++;
     cells += `<button class="cd ${st}${ds === t ? ' now' : ''}${ds > t ? ' fut' : ''}" data-act="day" data-d="${ds}" aria-label="${dlabel(ds)}"><small>${d}</small><i></i></button>`;
   }
-  const sumRow = `<span><i class="k o"></i>운동 <b>${cO}</b></span><span><i class="k r"></i>휴식 <b>${cR}</b></span><span><i class="k x"></i>빠짐 <b>${cX}</b></span>`;
+  const sumRow = `<span><i class="k o"></i>운동 <b>${cO}</b></span><span><i class="k x"></i>빠짐 <b>${cX}</b></span><span><i class="k r"></i>휴식 <b>${cR}</b></span>`;
   if (folded && !ui.calOpen) {
     return `<button class="card calmini" data-act="calfold" aria-label="달력 펼치기"><b>${m}월</b><span class="calsum">${sumRow}</span><em>▾</em></button>`;
   }
@@ -197,7 +197,7 @@ function calendarHTML(folded) {
     <div class="calg dow">${[...DOW].map(c => `<span>${c}</span>`).join('')}</div>
     <div class="calg">${cells}</div>
     <div class="calsum">${sumRow}</div>
-    ${restConfigured() ? '' : `<button class="lnk calset" data-act="tab" data-v="settings">쉬는 요일을 정하면 휴식(–)과 빠진 날(X)도 표시돼요 ›</button>`}
+    ${restConfigured() ? '' : `<button class="lnk calset" data-act="tab" data-v="settings">쉬는 요일을 정하면 빠진 날(X)과 휴식(□)도 표시돼요 ›</button>`}
   </section>`;
 }
 function logDate(ds) {
@@ -515,7 +515,7 @@ function viewSettings() {
   return `<header class="ph"><h1>설정</h1></header>
   <div class="lbl">쉬는 요일</div>
   <section class="card"><div class="chips dowpick">${[...DOW].map((c, i) => `<button class="chip${restConfigured() && S.settings.restDays.includes(i) ? ' on' : ''}" data-act="restday" data-v="${i}">${c}</button>`).join('')}</div>
-  <p class="hint">${!restConfigured() ? '쉬는 요일을 골라주세요. 달력에 고른 요일은 –로, 나머지 요일에 운동을 안 하면 X로 표시돼요.' : S.settings.restDays.length ? `매주 ${S.settings.restDays.map(i => DOW[i]).join('·')}요일은 쉬고, 나머지 요일에 운동을 안 하면 X로 표시돼요.` : '쉬는 요일 없이 매일 운동으로 설정됐어요.'} 그날만 다르면 달력에서 날짜를 눌러 바꿀 수 있어요.</p></section>
+  <p class="hint">${!restConfigured() ? '쉬는 요일을 골라주세요. 달력에 고른 요일은 파란 □로, 나머지 요일에 운동을 안 하면 X로 표시돼요.' : S.settings.restDays.length ? `매주 ${S.settings.restDays.map(i => DOW[i]).join('·')}요일은 쉬고, 나머지 요일에 운동을 안 하면 X로 표시돼요.` : '쉬는 요일 없이 매일 운동으로 설정됐어요.'} 그날만 다르면 달력에서 날짜를 눌러 바꿀 수 있어요.</p></section>
   <div class="lbl">휴식 타이머</div>
   <section class="card"><div class="chips">${[0, 60, 90, 120, 150, 180].map(v => `<button class="chip${v === rest ? ' on' : ''}" data-act="rest" data-v="${v}">${v ? (v % 60 ? `${Math.floor(v / 60)}분 ${v % 60}초` : `${v / 60}분`) : '끄기'}</button>`).join('')}</div>
   <p class="hint">세트 완료(✓)를 누르면 자동으로 시작돼요.</p>

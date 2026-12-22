@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.12.0';
+const VERSION = '1.13.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -139,7 +139,16 @@ const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 const TABS = [['today', '운동'], ['history', '기록'], ['routines', '루틴'], ['progress', '분석'], ['settings', '설정']];
 
 /* ---------- render ---------- */
+const scroller = () => document.getElementById('view');
+/** 화면을 다시 그리기 전에 입력 중인 칸에서 포커스를 뺀다.
+    (포커스된 칸이 지워지면 iOS가 키보드를 띄운 채 스크롤 위치를 잃어 빈 화면이 된다) */
+function releaseFocus() {
+  const a = document.activeElement;
+  if (a && a !== document.body && $('#view').contains(a)) a.blur();
+}
 function render() {
+  releaseFocus();
+  const keepY = scroller().scrollTop;
   const v = ui.view;
   const html = v === 'today' ? viewToday()
     : v === 'history' ? viewHistory()
@@ -149,6 +158,7 @@ function render() {
     : v === 'progress' ? viewProgress()
     : viewSettings();
   $('#view').innerHTML = (DEMO ? demoBar() : '') + html;
+  scroller().scrollTop = keepY; // 같은 화면을 다시 그릴 때 보던 위치 유지
   const tab = v === 'edit' ? 'history' : v === 'redit' ? 'routines' : v;
   $('#tabs').innerHTML = TABS.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="tab" data-v="${k}">${svg(k)}<span>${l}</span></button>`).join('');
 }
@@ -625,7 +635,7 @@ function ctx(d) {
   const s = e && d.s ? e.sets.find(x => x.id === d.s) : null;
   return { w, e, s, ex: e && exById(e.exId) };
 }
-function go(view) { ui.view = view; render(); window.scrollTo(0, 0); }
+function go(view) { ui.view = view; render(); scroller().scrollTop = 0; }
 
 const A = {
   tab: d => { ui.editId = null; go(d.v); },
@@ -644,7 +654,7 @@ const A = {
     if (target.kind === 'w') { const w = findW(target.id); sel.forEach(id => addEntry(w, id)); }
     else { const r = findR(target.id); r.exIds.push(...sel); }
     save(); closeSheet(); render();
-    if (target.kind === 'w') setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 30);
+    if (target.kind === 'w') setTimeout(() => scroller().scrollTo({ top: scroller().scrollHeight, behavior: 'smooth' }), 30);
   },
   newex: () => openSheet({ type: 'newex', name: ui.sheet.q.trim(), part: ui.sheet.part || null, etype: 'weight', back: ui.sheet }),
   newexback: () => openSheet(ui.sheet.back),
@@ -781,7 +791,8 @@ function onChange(ev) {
   const t = ev.target;
   if (t.id === 'progex') { ui.progEx = t.value; ui.progMetric = null; render(); }
   if (t.id === 'importfile' && t.files[0]) importBackup(t.files[0]);
-  if (t.dataset.f === 'note' || t.dataset.wnote) render(); // 메모 표시(✎) 갱신
+  // 세트 메모를 바꾸면 세트 번호 옆 ✎ 표시만 고친다 (화면 전체를 다시 그리면 다음에 누른 칸이 지워짐)
+  if (t.dataset.f === 'note') { const { ex, s, e } = ctx(t.dataset); const b = s && document.querySelector(`.sn[data-s="${s.id}"]`); if (b) b.innerHTML = `${e.sets.indexOf(s) + 1}${s.rpe != null || s.note ? `<em>${s.rpe != null ? '@' + fmt(s.rpe) : ''}${s.note ? '✎' : ''}</em>` : ''}`; void ex; }
 }
 
 /* ---------- backup ---------- */
@@ -992,7 +1003,7 @@ function busy() {
 function tryUpdateReload() {
   if (!updateReady || busy()) return;
   updateReady = false;
-  sessionStorage.setItem('dies.ui', JSON.stringify({ view: ui.view, editId: ui.editId, routineId: ui.routineId, calMonth: ui.calMonth, progEx: ui.progEx, y: window.scrollY, updated: true }));
+  sessionStorage.setItem('dies.ui', JSON.stringify({ view: ui.view, editId: ui.editId, routineId: ui.routineId, calMonth: ui.calMonth, progEx: ui.progEx, y: scroller().scrollTop, updated: true }));
   location.reload();
 }
 function restoreUI() {
@@ -1002,7 +1013,7 @@ function restoreUI() {
     if (!u) return;
     Object.assign(ui, { view: u.view, editId: u.editId, routineId: u.routineId, calMonth: u.calMonth, progEx: u.progEx });
     render();
-    window.scrollTo(0, u.y || 0);
+    scroller().scrollTop = u.y || 0;
     if (u.updated) toast(`새 버전으로 업데이트됐어요 (v${VERSION})`);
   } catch { /* 무시 */ }
 }
@@ -1021,6 +1032,18 @@ function setupUpdates() {
   document.addEventListener('focusout', () => setTimeout(tryUpdateReload, 400));
 }
 
+/* ---------- iOS 키보드 뒤처리 ----------
+   키보드가 닫힌 뒤 iOS가 페이지 전체를 위로 밀어둔 채 두는 경우가 있어, 원래 위치로 되돌린다.
+   (앱 틀은 스크롤되지 않는 상자라 window 스크롤은 항상 0이어야 정상) */
+function resetPageShift() { if (window.scrollY || window.scrollX) window.scrollTo(0, 0); }
+document.addEventListener('focusout', () => setTimeout(() => {
+  const a = document.activeElement;
+  if (!a || a === document.body) resetPageShift();
+}, 120));
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', () => { if (window.innerHeight - visualViewport.height < 80) resetPageShift(); });
+}
+
 /* ---------- boot ---------- */
 load();
 render();
@@ -1034,7 +1057,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     tick();
     // 자정을 넘겨 다시 열면 오늘 화면을 새 날짜로
-    if (ui.view === 'today') render();
+    if (ui.view === 'today' && !$('#view').contains(document.activeElement)) render();
   }
 });
 new MutationObserver(() => { if (ui.view === 'settings') checkPersist(); }).observe($('#view'), { childList: true });

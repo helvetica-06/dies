@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.13.2';
+const VERSION = '1.14.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -1056,13 +1056,16 @@ function safeInsets() {
   p.remove(); return r;
 }
 const STANDALONE = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+/* 아래쪽 안전 여백(--sb) 자동 판단.
+   보통은 기기가 알려주는 값(env)을 그대로 쓴다: 아이폰 홈 막대 34, 갤럭시 등 안드로이드 0.
+   그런데 아이폰 홈 화면 앱은 웹 화면이 기기 화면 바닥까지 닿지 않고, 아래 띠를 시스템이 따로 비워둔다.
+   이때 여백을 또 더하면 탭 바가 두 배로 두꺼워지므로, 창이 화면보다 눈에 띄게 짧으면 여백을 0으로 둔다. */
 function fitScreen() {
-  const b = document.body;
-  if (!STANDALONE) { b.style.height = ''; b.style.bottom = ''; return; }
+  const root = document.documentElement;
   const portrait = innerHeight >= innerWidth;
   const full = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
-  const h = Math.max(full, innerHeight);
-  b.style.bottom = 'auto'; b.style.height = h + 'px';
+  const shortWindow = STANDALONE && /iP(hone|od|ad)/.test(navigator.userAgent) && full - innerHeight > 30;
+  if (shortWindow) root.style.setProperty('--sb', '0px'); else root.style.removeProperty('--sb');
 }
 function screenDiag() {
   const i = safeInsets();

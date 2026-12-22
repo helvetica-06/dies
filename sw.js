@@ -1,5 +1,5 @@
 // Dies service worker: 저장해둔 파일로 바로 열고(오프라인 가능), 뒤에서 새 버전을 받아둔다.
-const CACHE = 'dies-v1.13.2';
+const CACHE = 'dies-v1.14.0';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 

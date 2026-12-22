@@ -2,6 +2,7 @@
   --bg: #0d0e10; --card: #17191c; --card2: #22252a; --line: #2c3036;
   --tx: #f2f3f5; --mut: #8d929b; --ac: #c6f24e; --acd: rgba(198, 242, 78, .14); --red: #ff6b6b; --blue: #5aa9ff;
   --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
+  --tabh: 56px; /* 탭 바 높이: 화면 비율이 아니라 고정값 + 기기별 아래 여백(--sb) */
   color-scheme: dark;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -148,13 +149,13 @@ small { color: var(--mut); }
 /* tabs */
 #tabs { position: relative; flex-shrink: 0; z-index: 20; display: flex; justify-content: center;
   background: rgba(13, 14, 16, .88); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
-  border-top: 1px solid var(--line); padding: 6px 4px calc(var(--sb) + 4px); }
-#tabs button { flex: 1; max-width: 112px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: var(--mut); padding: 4px 0; }
+  border-top: 1px solid var(--line); height: calc(var(--tabh) + var(--sb)); padding: 0 4px var(--sb); align-items: stretch; }
+#tabs button { flex: 1; max-width: 112px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; color: var(--mut); padding: 0; }
 #tabs button.on { color: var(--ac); }
-#tabs svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* timer */
-.timer { position: absolute; left: 12px; right: 12px; bottom: calc(var(--sb) + 68px); z-index: 21; max-width: 536px; margin: 0 auto;
+.timer { position: absolute; left: 12px; right: 12px; bottom: calc(var(--sb) + var(--tabh) + 12px); z-index: 21; max-width: 536px; margin: 0 auto;
   display: flex; align-items: center; gap: 6px; background: var(--card2); border: 1px solid var(--line); border-radius: 18px; padding: 8px 8px 8px 16px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, .55); overflow: hidden; }
 .timer .tbar { position: absolute; left: 0; bottom: 0; right: 0; height: 3px; }

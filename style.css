@@ -245,3 +245,22 @@ small { color: var(--mut); }
 .sw.on { background: var(--ac); }
 .sw.on i { transform: translateX(20px); }
 
+
+/* finish */
+.btn.finish { margin-top: 18px; }
+.donecard { padding: 16px 14px; }
+.dc-top { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.dc-top b { display: block; font-size: 19px; }
+.dc-top small { font-size: 13px; }
+.dc-ok { width: 38px; height: 38px; border-radius: 50%; border: 3px solid var(--ac); position: relative; flex-shrink: 0; }
+.dc-ok::after { content: ''; position: absolute; left: 11px; top: 5px; width: 9px; height: 16px; border: solid var(--ac); border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.stats.dstats { flex-wrap: wrap; }
+.stats.dstats > div { background: var(--card2); min-width: 40%; }
+.donecard .de { border-color: var(--line); }
+.donecard .de b { font-size: 15px; }
+.pr { margin-left: 8px; font-size: 11px; font-weight: 700; color: #111; background: var(--ac); border-radius: 6px; padding: 2px 6px; vertical-align: 2px; }
+.donecard .btn { margin-top: 14px; }
+
+/* 한국어 줄바꿈: 단어 중간에서 자르지 않기 */
+body { word-break: keep-all; overflow-wrap: break-word; }
+#toast { width: max-content; }

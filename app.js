@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -226,10 +226,54 @@ function viewToday() {
     h += `</section>`;
     const last = S.workouts.filter(logged).sort(byDateDesc)[0];
     if (last) h += `<div class="lbl">지난 운동</div>` + workoutCard(last);
+  } else if (w.finished) {
+    h += doneCard(w);
   } else {
-    h += `<div class="sum" id="sum-${w.id}">${sumText(w)}</div>` + editorHTML(w);
+    h += `<div class="sum" id="sum-${w.id}">${sumText(w)}</div>` + editorHTML(w)
+      + `<button class="btn wide finish" data-act="finish" data-w="${w.id}">운동 끝내기</button>`;
   }
   return h;
+}
+
+function durText(w) {
+  const m = Math.round((w.finished - w.created) / 6e4);
+  if (!(m > 0) || m > 6 * 60) return '';
+  return m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${m}분`;
+}
+/** 이 운동에서 예상 1RM(맨몸은 횟수)이 이전 최고를 넘은 종목 */
+function prsOf(w) {
+  const out = new Set();
+  for (const e of w.entries) {
+    const ex = exById(e.exId); if (!ex || ex.type === 'cardio') continue;
+    const score = s => (ex.type === 'weight' ? e1rm(s.w, s.r) : (s.r || 0));
+    const now = Math.max(0, ...e.sets.filter(hasVal).map(score));
+    let before = 0;
+    for (const o of S.workouts) {
+      if (o === w || byDateDesc(o, w) < 0) continue; // 이후 기록은 제외
+      for (const oe of o.entries) if (oe.exId === e.exId) before = Math.max(before, ...oe.sets.filter(hasVal).map(score));
+    }
+    if (before > 0 && now > before) out.add(e.exId);
+  }
+  return out;
+}
+function doneCard(w) {
+  const prs = prsOf(w);
+  let n = 0, vol = 0;
+  const rows = w.entries.map(e => {
+    const ex = exById(e.exId) || { name: '?', type: 'weight' };
+    const sets = e.sets.filter(hasVal);
+    n += sets.length;
+    if (ex.type === 'weight') sets.forEach(s => { vol += (s.w || 0) * (s.r || 0); });
+    return `<div class="de"><b>${esc(ex.name)}</b>${prs.has(e.exId) ? '<span class="pr">신기록</span>' : ''}<ol>${sets.map(s => `<li>${esc(setText(ex.type, s))}</li>`).join('')}</ol></div>`;
+  }).join('');
+  const dur = durText(w);
+  return `<section class="card donecard">
+    <div class="dc-top"><span class="dc-ok"></span><div><b>오늘 운동 완료</b><small>${new Date(w.finished).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}에 끝냄</small></div></div>
+    <div class="stats dstats">${dur ? `<div><b>${dur}</b><small>운동 시간</small></div>` : ''}<div><b>${w.entries.length}</b><small>종목</small></div><div><b>${n}</b><small>세트</small></div>${vol ? `<div><b>${Math.round(vol).toLocaleString()}</b><small>볼륨 kg</small></div>` : ''}</div>
+    ${rows}
+    ${w.note ? `<div class="dnote">${esc(w.note)}</div>` : ''}
+    <button class="btn wide ghost" data-act="resume" data-w="${w.id}">이어서 하기 · 수정</button>
+  </section>`;
 }
 
 function workoutCard(w) {
@@ -627,6 +671,21 @@ const A = {
     save(); render();
   },
   wopen: d => openSheet({ type: 'wdetail', id: d.w }),
+  finish: d => {
+    const w = findW(d.w); if (!w) return;
+    const open = w.entries.reduce((a, e) => a + e.sets.filter(s => hasVal(s) && !s.done).length, 0);
+    if (!logged(w)) {
+      if (!confirm('기록된 세트가 없어요. 오늘 운동을 지울까요?')) return;
+      S.workouts.splice(S.workouts.indexOf(w), 1); stopRest(); save(); return go('today');
+    }
+    if (open && !confirm(`완료(✓)하지 않은 세트가 ${open}개 있어요. 입력한 값 그대로 저장하고 끝낼까요?`)) return;
+    // 빈 세트·빈 종목은 정리
+    w.entries.forEach(e => { e.sets = e.sets.filter(hasVal); e.sets.forEach(s => { s.done = true; }); });
+    w.entries = w.entries.filter(e => e.sets.length);
+    w.finished = Date.now();
+    stopRest(); save(); go('today'); toast('수고했어요! 오늘도 한 줄 ✓');
+  },
+  resume: d => { const w = findW(d.w); if (!w) return; w.finished = null; save(); render(); },
   wedit: d => {
     closeSheet();
     const w = findW(d.w);

@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -49,7 +49,7 @@ const ui = { calMonth: null, view: 'today', editId: null, routineId: null, open:
 
 const DEMO = (new URLSearchParams(location.search).get('demo') || '').toLowerCase();
 function load() {
-  if (DEMO) { S = demoData(DEMO === '3w' ? 3 : 1); return; }
+  if (DEMO) { S = demoData(DEMO_WEEKS[DEMO] || 1); return; }
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch { S = null; }
   if (!S || !Array.isArray(S.exercises)) {
     S = { v: 1, exercises: SEED.map(([name, part, type]) => ({ id: uid(), name, part, type })), workouts: [], routines: [], settings: { rest: 90 }, lastBackup: null };
@@ -485,8 +485,21 @@ function chart(pts, unit) {
   return `<svg viewBox="0 0 ${W} ${H}" class="cv" role="img" aria-label="기록 그래프">
     <defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--ac)" stop-opacity=".35"/><stop offset="1" stop-color="var(--ac)" stop-opacity="0"/></linearGradient></defs>
     ${grid}<path d="${area}" fill="url(#ga)"/><path d="${line}" class="ln"/>${dots}
-    <text x="${L}" y="${H - 6}">${short(pts[0].date)}</text><text x="${W - R}" y="${H - 6}" text-anchor="end">${short(lastP.date)}</text>
+    ${xlabels(pts, X, H)}
   </svg><div class="cv-now">최근 <b>${r(lastP.y)}${unit}</b>${pts.length > 1 ? delta(pts[pts.length - 2].y, lastP.y, unit) : ''}</div>`;
+}
+/** x축 날짜: 기간이 짧으면 처음·끝 날짜, 길면 달마다 한 번 */
+function xlabels(pts, X, H) {
+  const first = pts[0].date, last = pts[pts.length - 1].date;
+  if ((pdate(last) - pdate(first)) / 864e5 < 45) {
+    return `<text x="${X(0)}" y="${H - 6}">${short(first)}</text><text x="${X(pts.length - 1)}" y="${H - 6}" text-anchor="end">${short(last)}</text>`;
+  }
+  let out = '', prevM = '', prevX = -99;
+  pts.forEach((p, i) => {
+    const m = p.date.slice(0, 7);
+    if (m !== prevM && X(i) - prevX > 28) { prevM = m; prevX = X(i); out += `<line x1="${X(i)}" x2="${X(i)}" y1="${H - 26}" y2="${H - 22}" class="g"/><text x="${X(i)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : 'middle'}">${Number(m.slice(5))}월</text>`; }
+  });
+  return out;
 }
 function delta(a, b, unit) {
   const d = Math.round((b - a) * 10) / 10;
@@ -887,10 +900,13 @@ async function checkPersist() {
 
 /* ---------- demo ---------- */
 function demoBar() {
-  return `<div class="demo"><span><b>예시</b> ${DEMO === '3w' ? '3주' : '1주'} 운동 · 저장 안 됨</span>
-    <a href="?demo=1w" class="${DEMO === '3w' ? '' : 'on'}">1주</a><a href="?demo=3w" class="${DEMO === '3w' ? 'on' : ''}">3주</a><a href="./">나가기</a></div>`;
+  const cur = DEMO_WEEKS[DEMO] ? DEMO : '1w';
+  return `<div class="demo"><span><b>예시</b> · 저장 안 됨</span>
+    ${Object.entries(DEMO_LABEL).map(([k, l]) => `<a href="?demo=${k}" class="${k === cur ? 'on' : ''}">${l}</a>`).join('')}<a href="./">나가기</a></div>`;
 }
 /** 1주 / 3주 동안 주 4회 분할 운동을 했다고 가정한 예시 데이터 */
+const DEMO_WEEKS = { '1w': 1, '3w': 3, '4m': 17 };
+const DEMO_LABEL = { '1w': '1주', '3w': '3주', '4m': '4개월' };
 function demoData(weeks) {
   const exercises = SEED.map(([name, part, type]) => ({ id: uid(), name, part, type }));
   const id = n => exercises.find(x => x.name === n).id;
@@ -913,19 +929,28 @@ function demoData(weeks) {
     const rname = BY_DOW[d.getDay()];
     if (!rname || dstr(d) >= dstr()) continue;
     const wk = Math.floor(di / 7);
+    // 길게 할수록 증량 속도가 느려지고(초보자 성장 곡선), 5주마다 한 주는 가볍게(디로드)
+    const eff = weeks <= 3 ? wk : 9 * (1 - Math.exp(-wk / 7));
+    const deload = weeks > 3 && wk % 5 === 4 ? 0.9 : 1;
     nth++;
-    if (weeks >= 3 && nth === 6) continue; // 하루 빼먹음 → X
-    if (weeks >= 3 && nth === 9) { dayMarks[dstr(d)] = 'rest'; continue; } // 그날만 쉬는 날로 바꿈 → –
-    const w = { id: uid(), date: dstr(d), created: d.getTime(), note: NOTES[k++ % NOTES.length], entries: [] };
+    if (weeks === 3 && nth === 6) continue; // 하루 빼먹음 → X
+    if (weeks === 3 && nth === 9) { dayMarks[dstr(d)] = 'rest'; continue; } // 그날만 쉬는 날로 바꿈 → –
+    if (weeks > 3) {
+      if (nth % 13 === 7) continue; // 가끔 빼먹음 → X
+      if (nth % 17 === 11) { dayMarks[dstr(d)] = 'rest'; continue; } // 일정 때문에 쉼 → –
+    }
+    const t0 = new Date(d); t0.setHours(19, Math.floor(rnd() * 40), 0, 0);
+    const w = { id: uid(), date: dstr(d), created: t0.getTime(), finished: t0.getTime() + (55 + Math.floor(rnd() * 30)) * 6e4, note: NOTES[k++ % NOTES.length], entries: [] };
     for (const [name, base, reps, nsets, inc] of PLAN[rname]) {
       const ex = exercises.find(x => x.name === name);
       const sets = [];
       for (let i = 0; i < nsets; i++) {
         const s = newSet(); s.done = true;
-        if (ex.type === 'cardio') { s.t = 20 + wk * 5; s.d = Math.round((2.8 + wk * 0.6 + rnd() * 0.3) * 10) / 10; }
-        else if (ex.type === 'bodyweight') { s.r = Math.max(3, reps + wk - i - (rnd() < 0.3 ? 1 : 0)); }
+        if (ex.type === 'cardio') { s.t = 20 + Math.round(eff) * (weeks <= 3 ? 5 : 2); s.d = Math.round((2.8 + eff * (weeks <= 3 ? 0.6 : 0.25) + rnd() * 0.3) * 10) / 10; }
+        else if (ex.type === 'bodyweight') { s.r = Math.max(3, reps + Math.round(eff) - i - (rnd() < 0.3 ? 1 : 0)); }
         else {
-          s.w = base + inc * wk;
+          const step = inc >= 2.5 ? 2.5 : 1;
+          s.w = Math.round(((base + inc * eff) * deload) / step) * step;
           s.r = Math.max(4, reps - (i >= nsets - 1 ? 2 : i >= 2 ? 1 : 0) + (rnd() < 0.25 ? 1 : 0));
           if (i === nsets - 1 && base === PLAN[rname][0][1]) s.rpe = rnd() < 0.5 ? 8 : 9;
         }

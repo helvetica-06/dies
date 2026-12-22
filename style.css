@@ -196,3 +196,9 @@ small { color: var(--mut); }
   background: var(--tx); color: #111; padding: 10px 16px; border-radius: 14px; font-size: 14px; font-weight: 600; transition: .25s; max-width: 90%; text-align: center; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 [hidden] { display: none !important; }
+
+/* demo bar */
+.demo { display: flex; align-items: center; gap: 6px; background: #2a2410; color: #f5d36b; border-radius: 12px; padding: 8px 10px; margin-bottom: 10px; font-size: 13px; }
+.demo span { margin-right: auto; min-width: 0; }
+.demo a { white-space: nowrap; flex-shrink: 0; color: #f5d36b; text-decoration: none; padding: 4px 9px; border-radius: 8px; background: rgba(245, 211, 107, .12); }
+.demo a.on { background: #f5d36b; color: #111; font-weight: 700; }

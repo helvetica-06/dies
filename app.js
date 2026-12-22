@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -47,7 +47,9 @@ const e1rm = (w, r) => (!w || !r ? 0 : r === 1 ? w : w * (1 + r / 30));
 let S;
 const ui = { view: 'today', editId: null, routineId: null, open: new Set(), progEx: null, progMetric: null, sheet: null };
 
+const DEMO = (new URLSearchParams(location.search).get('demo') || '').toLowerCase();
 function load() {
+  if (DEMO) { S = demoData(DEMO === '3w' ? 3 : 1); return; }
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch { S = null; }
   if (!S || !Array.isArray(S.exercises)) {
     S = { v: 1, exercises: SEED.map(([name, part, type]) => ({ id: uid(), name, part, type })), workouts: [], routines: [], settings: { rest: 90 }, lastBackup: null };
@@ -56,6 +58,7 @@ function load() {
   S.workouts ||= []; S.routines ||= []; S.settings ||= { rest: 90 };
 }
 function save() {
+  if (DEMO) return; // 예시 모드는 아무것도 저장하지 않는다
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch (e) { toast('저장하지 못했어요. 저장 공간을 확인해주세요.'); }
 }
@@ -132,7 +135,7 @@ const ICON = {
   settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
 };
 const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
-const TABS = [['today', '오늘'], ['history', '기록'], ['routines', '루틴'], ['progress', '그래프'], ['settings', '설정']];
+const TABS = [['today', '운동'], ['history', '기록'], ['routines', '루틴'], ['progress', '분석'], ['settings', '설정']];
 
 /* ---------- render ---------- */
 function render() {
@@ -144,7 +147,7 @@ function render() {
     : v === 'redit' ? viewRoutineEdit()
     : v === 'progress' ? viewProgress()
     : viewSettings();
-  $('#view').innerHTML = html;
+  $('#view').innerHTML = (DEMO ? demoBar() : '') + html;
   const tab = v === 'edit' ? 'history' : v === 'redit' ? 'routines' : v;
   $('#tabs').innerHTML = TABS.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="tab" data-v="${k}">${svg(k)}<span>${l}</span></button>`).join('');
 }
@@ -254,7 +257,7 @@ function rowHTML(w, e, ex, s, i, p) {
 function viewHistory() {
   const ws = S.workouts.filter(w => w.entries.length).sort(byDateDesc);
   let h = `<header class="ph"><h1>기록</h1><button class="btn sm ghost" data-act="pastnew">＋ 다른 날 기록</button></header>`;
-  if (!ws.length) return h + `<div class="empty">아직 기록이 없어요.<br>오늘 탭에서 첫 운동을 남겨보세요.</div>`;
+  if (!ws.length) return h + `<div class="empty">아직 기록이 없어요.<br>운동 탭에서 첫 운동을 남겨보세요.</div>`;
   const thisMonth = new Set(ws.filter(w => w.date.startsWith(dstr().slice(0, 7)) && logged(w)).map(w => w.date)).size;
   h += `<div class="stats"><div><b>${new Set(ws.filter(logged).map(w => w.date)).size}</b><small>총 운동일</small></div><div><b>${thisMonth}</b><small>이번 달</small></div></div>`;
   let cur = '';
@@ -325,11 +328,16 @@ function metricOf(key, sets) {
   return 0;
 }
 function viewProgress() {
-  let h = `<header class="ph"><h1>그래프</h1></header>`;
+  let h = `<header class="ph"><h1>분석</h1></header>`;
   const last = lastUsedMap();
   const used = S.exercises.filter(x => last[x.id]);
   if (!used.length) return h + `<div class="empty">기록이 쌓이면 종목별 변화가 여기 그려져요.</div>`;
-  if (!ui.progEx || !last[ui.progEx]) ui.progEx = used.sort((a, b) => (last[b.id] > last[a.id] ? 1 : -1))[0].id;
+  if (!ui.progEx || !last[ui.progEx]) {
+    const cnt = {}, order = {};
+    S.workouts.forEach(w => w.entries.forEach((e, i) => { if (e.sets.some(hasVal)) { cnt[e.exId] = (cnt[e.exId] || 0) + 1; order[e.exId] = Math.min(order[e.exId] ?? 99, i); } }));
+    // 가장 자주 한 종목, 같으면 운동 첫 순서(메인 종목)인 것
+    ui.progEx = used.slice().sort((a, b) => (cnt[b.id] - cnt[a.id]) || (order[a.id] - order[b.id]) || (last[b.id] > last[a.id] ? 1 : -1))[0].id;
+  }
   const ex = exById(ui.progEx);
   const ms = METRICS[ex.type];
   if (!ms.some(m => m[0] === ui.progMetric)) ui.progMetric = ms[0][0];
@@ -587,9 +595,10 @@ const A = {
   rdelete: d => { const r = findR(d.r); if (!confirm(`"${r.name || '이름 없는 루틴'}" 루틴을 삭제할까요? 운동 기록은 그대로 남아요.`)) return; S.routines.splice(S.routines.indexOf(r), 1); save(); go('routines'); },
   metric: d => { ui.progMetric = d.v; render(); },
   rest: d => { S.settings.rest = Number(d.v); save(); render(); },
-  export: () => exportBackup(),
-  import: () => $('#importfile').click(),
+  export: () => (DEMO ? toast('예시 모드에서는 백업할 수 없어요') : exportBackup()),
+  import: () => (DEMO ? toast('예시 모드에서는 불러올 수 없어요') : $('#importfile').click()),
   wipe: () => {
+    if (DEMO) return toast('예시 모드에서는 지울 데이터가 없어요');
     if (!confirm('모든 운동 기록, 루틴, 직접 만든 종목을 지울까요? 백업 파일이 없으면 되돌릴 수 없어요.')) return;
     if (!confirm('정말 지울까요?')) return;
     localStorage.removeItem(KEY); load(); toast('모두 지웠어요'); go('today');
@@ -731,6 +740,57 @@ async function checkPersist() {
     const el = $('#persist');
     if (el) el.textContent = ok ? '저장 공간: 영구 보관으로 설정됨 ✓' : '저장 공간: 브라우저가 정리할 수 있어요. 백업을 자주 해두세요.';
   } catch { /* 무시 */ }
+}
+
+/* ---------- demo ---------- */
+function demoBar() {
+  return `<div class="demo"><span><b>예시</b> ${DEMO === '3w' ? '3주' : '1주'} 운동 · 저장 안 됨</span>
+    <a href="?demo=1w" class="${DEMO === '3w' ? '' : 'on'}">1주</a><a href="?demo=3w" class="${DEMO === '3w' ? 'on' : ''}">3주</a><a href="./">나가기</a></div>`;
+}
+/** 1주 / 3주 동안 주 4회 분할 운동을 했다고 가정한 예시 데이터 */
+function demoData(weeks) {
+  const exercises = SEED.map(([name, part, type]) => ({ id: uid(), name, part, type }));
+  const id = n => exercises.find(x => x.name === n).id;
+  // [종목, 시작 무게, 목표 횟수, 세트 수, 주당 증량]
+  const PLAN = {
+    '가슴날': [['벤치프레스', 60, 8, 4, 2.5], ['인클라인 덤벨 프레스', 20, 10, 3, 2], ['펙덱 플라이', 40, 12, 3, 5], ['케이블 푸시다운', 25, 12, 3, 2.5]],
+    '등날': [['랫풀다운', 50, 10, 4, 2.5], ['바벨 로우', 50, 8, 3, 2.5], ['시티드 케이블 로우', 45, 10, 3, 2.5], ['덤벨 컬', 12, 10, 3, 1]],
+    '하체날': [['스쿼트', 80, 6, 4, 5], ['레그 프레스', 140, 10, 3, 10], ['레그 컬', 35, 12, 3, 2.5], ['러닝머신', 0, 0, 1, 0]],
+    '어깨날': [['오버헤드 프레스', 37.5, 8, 4, 2.5], ['사이드 레터럴 레이즈', 8, 15, 3, 1], ['페이스 풀', 20, 15, 3, 2.5], ['풀업', 0, 6, 3, 0]],
+  };
+  const DAYS = [[0, '가슴날'], [1, '등날'], [3, '하체날'], [5, '어깨날']];
+  const NOTES = ['컨디션 좋음', '잠을 못 자서 조금 무거웠음', '마지막 세트 자세 무너짐, 다음엔 무게 유지', '', '', '', '점심 늦게 먹어서 힘 없었음', ''];
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  const start = new Date(); start.setHours(12, 0, 0, 0); start.setDate(start.getDate() - weeks * 7);
+  const workouts = [];
+  let k = 0;
+  for (let wk = 0; wk < weeks; wk++) {
+    for (const [off, rname] of DAYS) {
+      const d = new Date(start); d.setDate(d.getDate() + wk * 7 + off);
+      if (dstr(d) >= dstr()) continue;
+      const w = { id: uid(), date: dstr(d), created: d.getTime(), note: NOTES[k++ % NOTES.length], entries: [] };
+      for (const [name, base, reps, nsets, inc] of PLAN[rname]) {
+        const ex = exercises.find(x => x.name === name);
+        const sets = [];
+        for (let i = 0; i < nsets; i++) {
+          const s = newSet(); s.done = true;
+          if (ex.type === 'cardio') { s.t = 20 + wk * 5; s.d = Math.round((2.8 + wk * 0.6 + rnd() * 0.3) * 10) / 10; }
+          else if (ex.type === 'bodyweight') { s.r = Math.max(3, reps + wk - i - (rnd() < 0.3 ? 1 : 0)); }
+          else {
+            s.w = base + inc * wk;
+            s.r = Math.max(4, reps - (i >= nsets - 1 ? 2 : i >= 2 ? 1 : 0) + (rnd() < 0.25 ? 1 : 0));
+            if (i === nsets - 1 && base === PLAN[rname][0][1]) s.rpe = rnd() < 0.5 ? 8 : 9;
+          }
+          sets.push(s);
+        }
+        w.entries.push({ id: uid(), exId: ex.id, sets });
+      }
+      workouts.push(w);
+    }
+  }
+  const routines = Object.entries(PLAN).map(([name, list]) => ({ id: uid(), name, exIds: list.map(([n]) => id(n)) }));
+  return { v: 1, exercises, workouts, routines, settings: { rest: 90 }, lastBackup: Date.now() };
 }
 
 /* ---------- boot ---------- */

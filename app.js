@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -173,7 +173,7 @@ function dayStatus(ds, done, t) {
   if (plan === 'work' && ds < t) return 'x';
   return '';
 }
-function calendarHTML() {
+function calendarHTML(folded) {
   const t = dstr();
   const ym = ui.calMonth || t.slice(0, 7);
   const [y, m] = ym.split('-').map(Number);
@@ -187,11 +187,16 @@ function calendarHTML() {
     if (st === 'o') cO++; else if (st === 'r') cR++; else if (st === 'x') cX++;
     cells += `<button class="cd ${st}${ds === t ? ' now' : ''}${ds > t ? ' fut' : ''}" data-act="day" data-d="${ds}" aria-label="${dlabel(ds)}"><small>${d}</small><i></i></button>`;
   }
+  const sumRow = `<span><i class="k o"></i>운동 <b>${cO}</b></span><span><i class="k r"></i>휴식 <b>${cR}</b></span><span><i class="k x"></i>빠짐 <b>${cX}</b></span>`;
+  if (folded && !ui.calOpen) {
+    return `<button class="card calmini" data-act="calfold" aria-label="달력 펼치기"><b>${m}월</b><span class="calsum">${sumRow}</span><em>▾</em></button>`;
+  }
   return `<section class="card cal">
+    ${folded ? `<button class="lnk calclose" data-act="calfold">접기 ▴</button>` : ''}
     <div class="calh"><button data-act="calnav" data-v="-1" aria-label="이전 달">‹</button><b>${y}년 ${m}월</b><button data-act="calnav" data-v="1" aria-label="다음 달">›</button></div>
     <div class="calg dow">${[...DOW].map(c => `<span>${c}</span>`).join('')}</div>
     <div class="calg">${cells}</div>
-    <div class="calsum"><span><i class="k o"></i>운동 <b>${cO}</b></span><span><i class="k r"></i>휴식 <b>${cR}</b></span><span><i class="k x"></i>빠짐 <b>${cX}</b></span></div>
+    <div class="calsum">${sumRow}</div>
     ${restConfigured() ? '' : `<button class="lnk calset" data-act="tab" data-v="settings">쉬는 요일을 정하면 휴식(–)과 빠진 날(X)도 표시돼요 ›</button>`}
   </section>`;
 }
@@ -213,7 +218,8 @@ function viewToday() {
   const t = dstr();
   const w = todayW();
   let h = `<header class="hero"><div class="motto">Nulla dies sine linea</div><h1>${dlabel(t)}</h1></header>`;
-  h += calendarHTML();
+  const inWorkout = !!(w && !w.finished);
+  h += calendarHTML(inWorkout);
   h += backupBanner();
   if (!w) {
     h += `<section class="card start"><p class="big">오늘 운동을 시작해볼까요?</p>
@@ -229,7 +235,7 @@ function viewToday() {
   } else if (w.finished) {
     h += doneCard(w);
   } else {
-    h += `<div class="sum" id="sum-${w.id}">${sumText(w)}</div>` + editorHTML(w)
+    h += `<div class="wbar"><span class="el"><i></i><b id="elapsed" data-t="${w.created}">${elapsedText(w.created)}</b></span><span class="sum" id="sum-${w.id}">${sumText(w)}</span></div>` + editorHTML(w)
       + `<button class="btn wide finish" data-act="finish" data-w="${w.id}">운동 끝내기</button>`;
   }
   return h;
@@ -706,6 +712,7 @@ const A = {
   day: d => openSheet({ type: 'day', d: d.d }),
   daymark: d => { const ds = ui.sheet.d; if (d.v) S.dayMarks[ds] = d.v; else delete S.dayMarks[ds]; save(); renderSheet(); render(); },
   daylog: d => logDate(d.d),
+  calfold: () => { ui.calOpen = !ui.calOpen; render(); },
   calnav: d => {
     const [y, m] = (ui.calMonth || dstr().slice(0, 7)).split('-').map(Number);
     const n = new Date(y, m - 1 + Number(d.v), 1);
@@ -941,6 +948,14 @@ async function holdWake() {
 }
 function releaseWake() { if (wake) { wake.release().catch(() => {}); wake = null; } }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && T.end > Date.now()) holdWake(); });
+
+/* ---------- 전체 운동 시간 ---------- */
+function elapsedText(t0) {
+  const sec = Math.max(0, Math.floor((Date.now() - t0) / 1000));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s2 = sec % 60;
+  return h ? `${h}:${pad(m)}:${pad(s2)}` : `${m}:${pad(s2)}`;
+}
+setInterval(() => { const el = document.getElementById('elapsed'); if (el) el.textContent = elapsedText(Number(el.dataset.t)); }, 1000);
 
 /* ---------- update ---------- */
 // 새 버전이 설치되면 입력 중이 아닐 때 한 번 새로고침해서 바로 적용한다.

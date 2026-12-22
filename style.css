@@ -264,3 +264,22 @@ small { color: var(--mut); }
 /* 한국어 줄바꿈: 단어 중간에서 자르지 않기 */
 body { word-break: keep-all; overflow-wrap: break-word; }
 #toast { width: max-content; }
+
+/* folded calendar */
+.calmini { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.calmini b { font-size: 15px; }
+.calmini .calsum { margin: 0; gap: 12px; flex: 1; justify-content: flex-start; }
+.calmini em { font-style: normal; color: var(--mut); }
+.cal { position: relative; }
+.calclose { position: absolute; right: 12px; bottom: 8px; font-size: 13px; padding: 4px; }
+
+/* workout bar: elapsed + summary, sticks to top while scrolling */
+.wbar { position: sticky; top: var(--st); z-index: 10; display: flex; align-items: center; gap: 10px; margin: 0 -16px 10px; padding: 8px 18px;
+  background: rgba(13, 14, 16, .9); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.wbar .sum { margin: 0; font-size: 13px; }
+.el { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.el b { font-size: 20px; font-variant-numeric: tabular-nums; color: var(--ac); }
+.el i { width: 8px; height: 8px; border-radius: 50%; background: var(--ac); animation: blink 1.4s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+/* 상태 표시줄 뒤로 내용이 비치지 않게 */
+body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: var(--st); background: var(--bg); z-index: 30; }

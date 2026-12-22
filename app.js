@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.14.1';
+const VERSION = '1.15.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -233,13 +233,7 @@ function viewToday() {
   h += backupBanner();
   if (!w) {
     h += `<section class="card start"><p class="big">오늘 운동을 시작해볼까요?</p>
-      <button class="btn wide" data-act="start">빈 운동으로 시작</button>`;
-    if (S.routines.length) {
-      h += `<div class="lbl">루틴으로 시작</div>` + S.routines.map(r => `<button class="btn wide ghost rt" data-act="startRoutine" data-r="${r.id}"><b>${esc(r.name || '이름 없는 루틴')}</b><small>${r.exIds.length}종목</small></button>`).join('');
-    } else {
-      h += `<p class="hint">루틴 탭에서 자주 하는 종목 묶음을 만들어두면 한 번에 불러올 수 있어요.</p>`;
-    }
-    h += `</section>`;
+      <button class="btn wide gobtn" data-act="startpop">Start!</button></section>`;
     const last = S.workouts.filter(logged).sort(byDateDesc)[0];
     if (last) h += `<div class="lbl">지난 운동</div>` + workoutCard(last);
   } else if (w.finished) {
@@ -601,6 +595,14 @@ function renderSheet() {
       <input class="search" type="date" id="pastdate" value="${dstr(y)}" max="${dstr()}">
       <div class="sh-foot"><button class="btn wide" data-act="pastcreate">이 날짜로 기록하기</button></div>`;
   }
+  if (sh.type === 'start') {
+    const items = S.routines.map(r => `<button class="btn wide ghost rt" data-act="startRoutine" data-r="${r.id}"><b>${esc(r.name || '이름 없는 루틴')}</b><small>${r.exIds.length}종목</small></button>`).join('');
+    el.innerHTML = `<div class="backdrop" data-act="sheetclose"></div><div class="pop" role="dialog" aria-label="운동 시작">
+      <div class="sh-head"><b>어떤 운동을 할까요?</b><button class="lnk" data-act="sheetclose" aria-label="닫기">✕</button></div>
+      <div class="pop-list">${items || '<p class="hint">루틴 탭에서 자주 하는 종목 묶음을 만들어두면 여기서 바로 시작할 수 있어요.</p>'}</div>
+      <button class="btn wide free" data-act="start">자유</button></div>`;
+    return;
+  }
   el.innerHTML = `<div class="backdrop" data-act="sheetclose"></div><div class="sheet">${inner}</div>`;
   if (sh.type === 'pick') renderPickList();
 }
@@ -639,9 +641,11 @@ function go(view) { ui.view = view; render(); scroller().scrollTop = 0; }
 
 const A = {
   tab: d => { ui.editId = null; go(d.v); },
-  start: () => { createW(dstr()); save(); render(); },
+  start: () => { if (ui.sheet) closeSheet(); createW(dstr()); save(); render(); },
+  startpop: () => openSheet({ type: 'start' }),
   startRoutine: d => {
     const r = findR(d.r); if (!r) return;
+    if (ui.sheet) closeSheet();
     const w = todayW() || createW(dstr());
     r.exIds.forEach(id => exById(id) && addEntry(w, id));
     save(); go('today');

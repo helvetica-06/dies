@@ -299,3 +299,13 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .short-win { --tabh: 48px; }
 .short-win #tabs { align-items: flex-end; padding-bottom: 2px; }
 .short-win #tabs button { justify-content: flex-end; }
+
+/* Start! 버튼 + 가운데 팝업 */
+.gobtn { font-size: 20px; letter-spacing: .03em; padding: 16px 0; }
+.pop { position: absolute; left: 50%; top: 50%; width: min(calc(100% - 40px), 420px); max-height: calc(100% - var(--st) - 80px);
+  display: flex; flex-direction: column; background: var(--card); border-radius: 22px; padding: 16px;
+  transform: translate(-50%, -50%); animation: popin .22s cubic-bezier(.2, .9, .3, 1.2); }
+.pop .pop-list { overflow-y: auto; min-height: 0; flex-shrink: 1; }
+.pop .rt { margin-top: 8px; }
+.pop .free { margin-top: 12px; background: none; border: 1.5px dashed var(--mut); color: var(--tx); }
+@keyframes popin { from { opacity: 0; transform: translate(-50%, -50%) scale(.88); } }

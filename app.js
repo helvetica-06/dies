@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.15.1';
+const VERSION = '1.15.2';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -234,8 +234,6 @@ function viewToday() {
   if (!w) {
     h += `<section class="card start"><p class="big">오늘 운동을 시작해볼까요?</p>
       <button class="btn wide gobtn" data-act="startpop">Start!</button></section>`;
-    const last = S.workouts.filter(logged).sort(byDateDesc)[0];
-    if (last) h += `<div class="lbl">지난 운동</div>` + workoutCard(last);
   } else if (w.finished) {
     h += doneCard(w);
   } else {

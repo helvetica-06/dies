@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -456,17 +456,9 @@ function viewSettings() {
   <div class="lbl">휴식 타이머</div>
   <section class="card"><div class="chips">${[0, 60, 90, 120, 150, 180].map(v => `<button class="chip${v === rest ? ' on' : ''}" data-act="rest" data-v="${v}">${v ? (v % 60 ? `${Math.floor(v / 60)}분 ${v % 60}초` : `${v / 60}분`) : '끄기'}</button>`).join('')}</div>
   <p class="hint">세트 완료(✓)를 누르면 자동으로 시작돼요.</p>
-  <div class="row-t"><div><b>아이폰 시계 타이머 같이 쓰기</b><small>앱을 나가도 노치·잠금화면에 남은 시간이 보이고, 끝나면 시계 앱이 소리와 진동으로 알려줘요.</small></div>
-    <button class="sw${clockOn() ? ' on' : ''}" data-act="clocktoggle" role="switch" aria-checked="${clockOn()}" aria-label="아이폰 시계 타이머 같이 쓰기"><i></i></button></div>
-  ${clockOn() ? `<p class="hint">✓를 누르면 단축어 앱이 잠깐 열렸다가 타이머가 시작돼요. 왼쪽 위 <b>◀ Dies</b>를 누르거나 화면을 쓸어 돌아오세요. Dies 타이머의 ✕를 누르면 시계 타이머도 꺼져요.</p>
-    <div class="row-b"><button class="btn sm ghost" data-act="clockhelp">${ui.clockHelp ? '설정 방법 닫기' : '단축어 만드는 법'}</button><button class="btn sm ghost" data-act="clocktest">10초로 시험하기</button></div>` : ''}
-  ${clockOn() && ui.clockHelp ? `<ol class="steps">
-    <li><b>단축어</b> 앱 → 오른쪽 위 <b>＋</b> → 맨 위 이름을 <b>Dies 타이머</b>로 바꿔요. 띄어쓰기까지 똑같이요.</li>
-    <li>아래 검색창에서 <b>타이머 취소</b>를 찾아 추가해요. (시계 앱 동작)</li>
-    <li><b>만약</b>을 추가하고, 조건을 <b>단축어 입력</b> · <b>다음보다 큼</b> · <b>0</b>으로 해요.</li>
-    <li>'만약' 안쪽에 <b>타이머 시작</b>을 넣고, 시간을 <b>단축어 입력</b>, 단위를 <b>초</b>로 해요.</li>
-    <li>완료 → 여기서 <b>10초로 시험하기</b>를 눌러보세요. 처음 한 번은 "단축어를 열까요?"가 뜨면 <b>열기</b>를 눌러요.</li>
-  </ol><p class="hint">타이머가 하나도 없을 때 '타이머 취소'에서 오류가 나면 알려주세요. 그 경우 단축어를 조금 바꿔야 해요.</p>` : ''}
+  <div class="row-t"><div><b>휴식 중 화면 켜두기</b><small>타이머가 도는 동안 화면이 꺼지지 않게 해서, 끝날 때 소리가 확실히 나요. 타이머가 끝나면 다시 원래대로 꺼져요.</small></div>
+    <button class="sw${keepAwake() ? ' on' : ''}" data-act="awaketoggle" role="switch" aria-checked="${keepAwake()}" aria-label="휴식 중 화면 켜두기"><i></i></button></div>
+  <p class="hint">무음 모드에서는 소리가 나지 않아요. 앱을 나가 있으면 소리가 안 나고, 돌아오면 '휴식 끝'이 보여요.</p>
   </section>
   <div class="lbl">백업</div>
   <section class="card">
@@ -618,7 +610,7 @@ const A = {
       if (p) for (const f of FIELDS[ex.type]) if (s[f] == null && p[f] != null) s[f] = p[f];
       if (!hasVal(s)) { const inp = document.querySelector(`input[data-s="${s.id}"]`); inp && inp.focus(); return toast('값을 먼저 입력하세요'); }
       s.done = true;
-      if (ex.type !== 'cardio' && S.settings.rest) { startRest(S.settings.rest); if (clockOn()) setTimeout(() => runClock(S.settings.rest), 150); }
+      if (ex.type !== 'cardio' && S.settings.rest) startRest(S.settings.rest);
     } else s.done = false;
     save(); render();
   },
@@ -682,10 +674,8 @@ const A = {
     localStorage.removeItem(KEY); load(); toast('모두 지웠어요'); go('today');
   },
   tadj: d => adjRest(Number(d.v)),
-  tclose: () => { if (clockOn() && T.end > Date.now()) runClock(0); stopRest(); },
-  clocktoggle: () => { S.settings.clockTimer = !clockOn(); save(); render(); },
-  clocktest: () => { toast('10초 타이머를 시작해요'); setTimeout(() => runClock(10), 300); },
-  clockhelp: () => { ui.clockHelp = !ui.clockHelp; render(); },
+  tclose: () => stopRest(),
+  awaketoggle: () => { S.settings.keepAwake = !keepAwake(); save(); render(); if (!keepAwake()) releaseWake(); },
 };
 
 function onClick(ev) {
@@ -760,11 +750,11 @@ function unlockAudio() {
 function beep() {
   if (!AC) return;
   const t0 = AC.currentTime;
-  [0, 0.28, 0.56].forEach((dt, i) => {
+  [0, 0.28, 0.56, 1.2, 1.48, 1.76].forEach((dt, i) => {
     const o = AC.createOscillator(), g = AC.createGain();
-    o.frequency.value = i === 2 ? 1320 : 880;
+    o.frequency.value = i % 3 === 2 ? 1320 : 880;
     g.gain.setValueAtTime(0.0001, t0 + dt);
-    g.gain.exponentialRampToValueAtTime(0.35, t0 + dt + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.6, t0 + dt + 0.02);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.22);
     o.connect(g); g.connect(AC.destination);
     o.start(t0 + dt); o.stop(t0 + dt + 0.25);
@@ -778,16 +768,15 @@ function startRest(sec, end) {
   el.innerHTML = `<div class="tbar"><i></i></div><span class="tl">휴식</span><b class="tt">0:00</b>
     <button data-act="tadj" data-v="-15">−15</button><button data-act="tadj" data-v="15">+15</button><button data-act="tclose" aria-label="타이머 닫기">✕</button>`;
   if (!T.iv) T.iv = setInterval(tick, 250);
+  holdWake();
   tick();
 }
 function adjRest(v) {
   if (!T.end) return;
   T.end += v * 1000; T.total = Math.max(1, T.total + v);
   localStorage.setItem(TKEY, JSON.stringify({ end: T.end, total: T.total })); tick();
-  // 시계 타이머도 맞춘다. ±15를 여러 번 누를 수 있으니 잠깐 기다렸다 한 번만.
-  if (clockOn()) { clearTimeout(clockT); clockT = setTimeout(() => { if (T.end > Date.now()) runClock((T.end - Date.now()) / 1000); }, 1200); }
 }
-function stopRest() { T.end = 0; T.doneAt = 0; clearInterval(T.iv); T.iv = null; localStorage.removeItem(TKEY); $('#timer').hidden = true; }
+function stopRest() { T.end = 0; T.doneAt = 0; clearInterval(T.iv); T.iv = null; localStorage.removeItem(TKEY); $('#timer').hidden = true; releaseWake(); }
 function tick() {
   const el = $('#timer');
   if (T.end) {
@@ -795,7 +784,8 @@ function tick() {
     if (ms <= 0) {
       const late = -ms;
       T.end = 0; T.doneAt = Date.now(); localStorage.removeItem(TKEY);
-      if (late < 5000 && !clockOn()) beep(); // 시계 타이머를 쓰면 소리·진동은 시계 앱이 낸다
+      if (late < 5000) beep();
+      releaseWake();
       el.className = 'timer end';
       el.innerHTML = `<span class="tl">휴식 끝 · 다음 세트!</span><button data-act="tclose">닫기</button>`;
       return;
@@ -883,15 +873,15 @@ function demoData(weeks) {
   return { v: 1, exercises, workouts, routines, dayMarks, since: dstr(start), settings: { rest: 90, restDays: [0, 3, 5] }, lastBackup: Date.now() };
 }
 
-/* ---------- iPhone 시계 타이머 (단축어) ---------- */
-let clockT;
-const clockOn = () => !!S.settings.clockTimer;
-const SHORTCUT = 'Dies 타이머';
-/** 단축어를 실행해 시계 앱 타이머를 sec초로 맞춘다. 0이면 끄기만 한다. */
-function runClock(sec) {
-  const n = Math.max(0, Math.round(sec));
-  location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT)}&input=text&text=${n}`;
+/* ---------- 화면 켜두기 (Wake Lock) ---------- */
+let wake = null;
+const keepAwake = () => S.settings.keepAwake !== false;
+async function holdWake() {
+  if (!keepAwake() || wake || !('wakeLock' in navigator)) return;
+  try { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } catch { wake = null; }
 }
+function releaseWake() { if (wake) { wake.release().catch(() => {}); wake = null; } }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && T.end > Date.now()) holdWake(); });
 
 /* ---------- update ---------- */
 // 새 버전이 설치되면 입력 중이 아닐 때 한 번 새로고침해서 바로 적용한다.

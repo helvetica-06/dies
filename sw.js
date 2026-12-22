@@ -1,10 +1,11 @@
 // Dies service worker: 저장해둔 파일로 바로 열고(오프라인 가능), 뒤에서 새 버전을 받아둔다.
-const CACHE = 'dies-v1.2.0';
+const CACHE = 'dies-v1.3.0';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
+  // cache: 'reload' → 브라우저 HTTP 캐시를 건너뛰고 서버에서 새 파일을 받는다
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })))));
   self.skipWaiting();
 });
 self.addEventListener('activate', e => {

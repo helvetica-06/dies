@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -474,7 +474,7 @@ const isStandalone = () => window.navigator.standalone === true || matchMedia('(
 
 /* ---------- sheet ---------- */
 function openSheet(sh) { ui.sheet = sh; renderSheet(); }
-function closeSheet() { ui.sheet = null; renderSheet(); }
+function closeSheet() { ui.sheet = null; renderSheet(); tryUpdateReload(); }
 function renderSheet() {
   const el = $('#sheet');
   const sh = ui.sheet;
@@ -862,9 +862,49 @@ function demoData(weeks) {
   return { v: 1, exercises, workouts, routines, dayMarks, since: dstr(start), settings: { rest: 90, restDays: [0, 3, 5] }, lastBackup: Date.now() };
 }
 
+/* ---------- update ---------- */
+// 새 버전이 설치되면 입력 중이 아닐 때 한 번 새로고침해서 바로 적용한다.
+let updateReady = false;
+function busy() {
+  const a = document.activeElement;
+  return !!ui.sheet || (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT'));
+}
+function tryUpdateReload() {
+  if (!updateReady || busy()) return;
+  updateReady = false;
+  sessionStorage.setItem('dies.ui', JSON.stringify({ view: ui.view, editId: ui.editId, routineId: ui.routineId, calMonth: ui.calMonth, progEx: ui.progEx, y: window.scrollY, updated: true }));
+  location.reload();
+}
+function restoreUI() {
+  try {
+    const u = JSON.parse(sessionStorage.getItem('dies.ui'));
+    sessionStorage.removeItem('dies.ui');
+    if (!u) return;
+    Object.assign(ui, { view: u.view, editId: u.editId, routineId: u.routineId, calMonth: u.calMonth, progEx: u.progEx });
+    render();
+    window.scrollTo(0, u.y || 0);
+    if (u.updated) toast(`새 버전으로 업데이트됐어요 (v${VERSION})`);
+  } catch { /* 무시 */ }
+}
+function setupUpdates() {
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  let hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) { hadController = true; return; } // 처음 설치될 때는 새로고침할 필요 없음
+    updateReady = true; tryUpdateReload();
+  });
+  navigator.serviceWorker.register('./sw.js').then(reg => {
+    const check = () => reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+    setInterval(check, 30 * 60 * 1000);
+  }).catch(() => {});
+  document.addEventListener('focusout', () => setTimeout(tryUpdateReload, 400));
+}
+
 /* ---------- boot ---------- */
 load();
 render();
+restoreUI();
 restoreRest();
 document.addEventListener('click', onClick);
 document.addEventListener('input', onInput);
@@ -879,6 +919,4 @@ document.addEventListener('visibilitychange', () => {
 });
 new MutationObserver(() => { if (ui.view === 'settings') checkPersist(); }).observe($('#view'), { childList: true });
 checkPersist();
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
-}
+setupUpdates();

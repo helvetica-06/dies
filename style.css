@@ -234,3 +234,17 @@ small { color: var(--mut); }
 .sheet .card { background: var(--card2); }
 .dowpick { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .dowpick .chip { padding: 0; }
+
+/* switch row */
+.row-t { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.row-t > div { flex: 1; }
+.row-t b { display: block; font-size: 15px; }
+.row-t small { display: block; font-size: 12px; margin-top: 2px; line-height: 1.45; }
+.sw { width: 51px; height: 31px; border-radius: 16px; background: var(--card2); position: relative; flex-shrink: 0; transition: background .2s; }
+.sw i { position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 2px 4px rgba(0,0,0,.3); }
+.sw.on { background: var(--ac); }
+.sw.on i { transform: translateX(20px); }
+.row-b { display: flex; gap: 8px; margin-top: 10px; }
+.row-b .btn { flex: 1; }
+.steps { margin: 12px 0 0; padding-left: 20px; font-size: 13px; line-height: 1.6; color: var(--tx); }
+.steps li { margin-bottom: 6px; }

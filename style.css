@@ -283,3 +283,5 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 @keyframes blink { 50% { opacity: .25; } }
 /* 상태 표시줄 뒤로 내용이 비치지 않게 */
 body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: var(--st); background: var(--bg); z-index: 30; }
+.dayplan { display: grid; grid-template-columns: repeat(3, 1fr); }
+.dayplan .chip { height: 40px; font-size: 15px; }

@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.10.0';
+const VERSION = '1.11.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -581,8 +581,9 @@ function renderSheet() {
     inner = `<div class="sh-head"><b>${dlabel(ds)}</b><button class="lnk" data-act="sheetclose">닫기</button></div>
       ${label ? `<p class="hint top">${label}</p>` : ''}
       ${ws.map(workoutCard).join('')}
-      <div class="lbl">이 날은</div>
-      <div class="chips"><button class="chip${!mk ? ' on' : ''}" data-act="daymark" data-v="">요일 설정대로 (${def})</button><button class="chip${mk === 'rest' ? ' on' : ''}" data-act="daymark" data-v="rest">쉬는 날</button><button class="chip${mk === 'work' ? ' on' : ''}" data-act="daymark" data-v="work">운동하는 날</button></div>
+      <div class="lbl">이 날 계획</div>
+      <div class="chips dayplan"><button class="chip${!mk ? ' on' : ''}" data-act="daymark" data-v="">기본</button><button class="chip${mk === 'rest' ? ' on' : ''}" data-act="daymark" data-v="rest">휴식</button><button class="chip${mk === 'work' ? ' on' : ''}" data-act="daymark" data-v="work">운동</button></div>
+      <p class="hint">${!mk ? (def === '미설정' ? '기본: 설정에서 쉬는 요일을 정하면 그대로 따라가요.' : `기본: 쉬는 요일 설정대로 이 날은 ${def}이에요.`) : mk === 'rest' ? '휴식: 이 날짜만 쉬는 날로 쳐요. 운동 안 해도 X가 붙지 않아요.' : '운동: 이 날짜만 운동하는 날로 쳐요. 안 하면 X가 붙어요.'}</p>
       ${!ws.length && ds <= t ? `<div class="sh-foot"><button class="btn wide" data-act="daylog" data-d="${ds}">이 날 운동 기록하기</button></div>` : ''}`;
   } else if (sh.type === 'pastnew') {
     const y = new Date(); y.setDate(y.getDate() - 1);

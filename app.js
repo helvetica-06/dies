@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.15.2';
+const VERSION = '1.15.3';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -278,8 +278,8 @@ function doneCard(w) {
   return `<section class="card donecard">
     <div class="dc-top"><span class="dc-ok"></span><div><b>오늘 운동 완료</b><small>${new Date(w.finished).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}에 끝냄</small></div></div>
     <div class="stats dstats">${dur ? `<div><b>${dur}</b><small>운동 시간</small></div>` : ''}<div><b>${w.entries.length}</b><small>종목</small></div><div><b>${n}</b><small>세트</small></div>${vol ? `<div><b>${Math.round(vol).toLocaleString()}</b><small>볼륨 kg</small></div>` : ''}</div>
-    ${rows}
-    ${w.note ? `<div class="dnote">${esc(w.note)}</div>` : ''}
+    <button class="dtoggle" data-act="donedetail">${ui.doneDetail ? '상세 접기 ▴' : '상세 보기 ▾'}</button>
+    ${ui.doneDetail ? `<div class="ddetail">${rows}${w.note ? `<div class="dnote">${esc(w.note)}</div>` : ''}</div>` : ''}
     <button class="btn wide ghost" data-act="resume" data-w="${w.id}">이어서 하기 · 수정</button>
   </section>`;
 }
@@ -716,6 +716,7 @@ const A = {
     w.finished = Date.now();
     stopRest(); save(); go('today'); toast('수고했어요! 오늘도 한 줄 ✓');
   },
+  donedetail: () => { ui.doneDetail = !ui.doneDetail; render(); },
   resume: d => { const w = findW(d.w); if (!w) return; w.finished = null; save(); render(); },
   wedit: d => {
     closeSheet();

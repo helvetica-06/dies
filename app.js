@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.11.0';
+const VERSION = '1.12.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -283,12 +283,11 @@ function doneCard(w) {
 }
 
 function workoutCard(w) {
-  const names = w.entries.filter(e => e.sets.some(hasVal)).map(e => (exById(e.exId) || {}).name || '?');
   const ago = daysAgo(w.date);
+  const dur = w.finished ? durText(w) : '';
   return `<button class="card wc" data-act="wopen" data-w="${w.id}">
     <div class="wc-top"><b>${dlabel(w.date)}</b><small>${ago === 0 ? '오늘' : ago === 1 ? '어제' : ago + '일 전'}</small></div>
-    <div class="wc-names">${esc(names.join(' · ') || '기록 없음')}</div>
-    <div class="wc-sum">${sumText(w)}</div></button>`;
+    <div class="wc-sum">${sumText(w)}${dur ? ` · ${dur}` : ''}</div></button>`;
 }
 
 function editorHTML(w) {

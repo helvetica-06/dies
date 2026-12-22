@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.13.1';
+const VERSION = '1.13.2';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -544,7 +544,7 @@ function viewSettings() {
   <section class="card"><p class="hint top">${isStandalone() ? '홈 화면 앱으로 실행 중이에요 ✓' : 'Safari 공유 버튼 → <b>홈 화면에 추가</b>로 설치하면 앱처럼 쓸 수 있어요. 기록은 꼭 홈 화면 아이콘에서 열어서 남기세요. Safari 탭과 저장 공간이 따로예요.'}</p>
   <p class="hint" id="persist"></p></section>
   <button class="lnk red center" data-act="wipe">모든 데이터 지우기</button>
-  <p class="foot">Dies ${VERSION}<br><i>Nulla dies sine linea</i></p>`;
+  <p class="foot">Dies ${VERSION}<br><i>Nulla dies sine linea</i><br><span class="diag">${screenDiag()}</span></p>`;
 }
 const isStandalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 
@@ -1043,6 +1043,34 @@ document.addEventListener('focusout', () => setTimeout(() => {
 if (window.visualViewport) {
   visualViewport.addEventListener('resize', () => { if (window.innerHeight - visualViewport.height < 80) resetPageShift(); });
 }
+
+/* ---------- 화면 크기 맞추기 ----------
+   홈 화면 앱(상태 표시줄 투명)에서 iOS가 창 높이를 상태 표시줄만큼 짧게 잡는 경우가 있다.
+   그러면 CSS로 '화면 끝까지'를 지정해도 그 짧은 창의 끝에서 멈춰 탭 바 아래에 빈 띠가 생긴다.
+   그래서 기기 화면 높이(screen.height)를 직접 재서 앱 틀 높이로 쓴다. */
+function safeInsets() {
+  const p = document.createElement('div');
+  p.style.cssText = 'position:absolute;visibility:hidden;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)';
+  document.body.appendChild(p);
+  const cs = getComputedStyle(p), r = { t: parseFloat(cs.paddingTop) || 0, b: parseFloat(cs.paddingBottom) || 0 };
+  p.remove(); return r;
+}
+const STANDALONE = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+function fitScreen() {
+  const b = document.body;
+  if (!STANDALONE) { b.style.height = ''; b.style.bottom = ''; return; }
+  const portrait = innerHeight >= innerWidth;
+  const full = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
+  const h = Math.max(full, innerHeight);
+  b.style.bottom = 'auto'; b.style.height = h + 'px';
+}
+function screenDiag() {
+  const i = safeInsets();
+  return `화면 ${screen.width}×${screen.height} · 창 ${innerWidth}×${innerHeight} · 틀 ${Math.round(document.body.getBoundingClientRect().height)} · 여백 위 ${i.t} 아래 ${i.b}${STANDALONE ? ' · 앱' : ''}`;
+}
+fitScreen();
+addEventListener('resize', fitScreen);
+addEventListener('orientationchange', () => setTimeout(fitScreen, 300));
 
 /* ---------- boot ---------- */
 load();

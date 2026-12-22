@@ -291,3 +291,4 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .dayplan { display: grid; grid-template-columns: repeat(3, 1fr); }
 .dayplan .chip { height: 40px; font-size: 15px; }
 .wc .wc-sum { margin-top: 4px; }
+.foot .diag { font-size: 11px; color: var(--mut); opacity: .7; }

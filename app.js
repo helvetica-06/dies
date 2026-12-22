@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.15.0';
+const VERSION = '1.15.1';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -696,22 +696,22 @@ const A = {
   rpe: d => { const { s } = ctx(d); const v = Number(d.v); s.rpe = s.rpe === v ? null : v; save(); render(); },
   delset: d => { const { e, s } = ctx(d); e.sets.splice(e.sets.indexOf(s), 1); ui.open.delete(s.id); save(); render(); },
   emove: d => { const { w, e } = ctx(d); const i = w.entries.indexOf(e), j = i + Number(d.d); if (j < 0 || j >= w.entries.length) return; [w.entries[i], w.entries[j]] = [w.entries[j], w.entries[i]]; save(); render(); },
-  edel: d => {
+  edel: async d => {
     const { w, e, ex } = ctx(d);
-    if (e.sets.some(hasVal) && !confirm(`${ex ? ex.name : '이 종목'} 기록을 지울까요?`)) return;
+    if (e.sets.some(hasVal) && !await ask(`${ex ? ex.name : '이 종목'} 기록을 지울까요?`)) return;
     w.entries.splice(w.entries.indexOf(e), 1);
     if (!w.entries.length && !w.note && ui.view === 'today') S.workouts.splice(S.workouts.indexOf(w), 1);
     save(); render();
   },
   wopen: d => openSheet({ type: 'wdetail', id: d.w }),
-  finish: d => {
+  finish: async d => {
     const w = findW(d.w); if (!w) return;
     const open = w.entries.reduce((a, e) => a + e.sets.filter(s => hasVal(s) && !s.done).length, 0);
     if (!logged(w)) {
-      if (!confirm('기록된 세트가 없어요. 오늘 운동을 지울까요?')) return;
+      if (!await ask('기록된 세트가 없어요. 오늘 운동을 지울까요?')) return;
       S.workouts.splice(S.workouts.indexOf(w), 1); stopRest(); save(); return go('today');
     }
-    if (open && !confirm(`완료(✓)하지 않은 세트가 ${open}개 있어요. 입력한 값 그대로 저장하고 끝낼까요?`)) return;
+    if (open && !await ask(`완료(✓)하지 않은 세트가 ${open}개 있어요. 입력한 값 그대로 저장하고 끝낼까요?`)) return;
     // 빈 세트·빈 종목은 정리
     w.entries.forEach(e => { e.sets = e.sets.filter(hasVal); e.sets.forEach(s => { s.done = true; }); });
     w.entries = w.entries.filter(e => e.sets.length);
@@ -725,9 +725,9 @@ const A = {
     if (w.date === dstr() && w === todayW()) return go('today');
     ui.editId = d.w; go('edit');
   },
-  wdel: d => {
+  wdel: async d => {
     const w = findW(d.w);
-    if (!confirm(`${dlabel(w.date)} 운동 기록을 삭제할까요? 되돌릴 수 없어요.`)) return;
+    if (!await ask(`${dlabel(w.date)} 운동 기록을 삭제할까요? 되돌릴 수 없어요.`)) return;
     S.workouts.splice(S.workouts.indexOf(w), 1); save(); closeSheet(); render();
   },
   pastnew: () => openSheet({ type: 'pastnew' }),
@@ -755,15 +755,15 @@ const A = {
   redit: d => { ui.routineId = d.r; go('redit'); },
   rmove: d => { const r = findR(ui.routineId); const i = Number(d.i), j = i + Number(d.d); [r.exIds[i], r.exIds[j]] = [r.exIds[j], r.exIds[i]]; save(); render(); },
   rdelex: d => { const r = findR(ui.routineId); r.exIds.splice(Number(d.i), 1); save(); render(); },
-  rdelete: d => { const r = findR(d.r); if (!confirm(`"${r.name || '이름 없는 루틴'}" 루틴을 삭제할까요? 운동 기록은 그대로 남아요.`)) return; S.routines.splice(S.routines.indexOf(r), 1); save(); go('routines'); },
+  rdelete: async d => { const r = findR(d.r); if (!await ask(`"${r.name || '이름 없는 루틴'}" 루틴을 삭제할까요? 운동 기록은 그대로 남아요.`)) return; S.routines.splice(S.routines.indexOf(r), 1); save(); go('routines'); },
   metric: d => { ui.progMetric = d.v; render(); },
   rest: d => { S.settings.rest = Number(d.v); save(); render(); },
   export: () => (DEMO ? toast('예시 모드에서는 백업할 수 없어요') : exportBackup()),
   import: () => (DEMO ? toast('예시 모드에서는 불러올 수 없어요') : $('#importfile').click()),
-  wipe: () => {
+  wipe: async () => {
     if (DEMO) return toast('예시 모드에서는 지울 데이터가 없어요');
-    if (!confirm('모든 운동 기록, 루틴, 직접 만든 종목을 지울까요? 백업 파일이 없으면 되돌릴 수 없어요.')) return;
-    if (!confirm('정말 지울까요?')) return;
+    if (!await ask('모든 운동 기록, 루틴, 직접 만든 종목을 지울까요? 백업 파일이 없으면 되돌릴 수 없어요.')) return;
+    if (!await ask('정말 지울까요?')) return;
     localStorage.removeItem(KEY); load(); toast('모두 지웠어요'); go('today');
   },
   tadj: d => adjRest(Number(d.v)),
@@ -825,7 +825,7 @@ async function importBackup(file) {
     const data = j && j.data ? j.data : j;
     if (!data || !Array.isArray(data.exercises) || !Array.isArray(data.workouts)) throw new Error('Dies 백업 파일이 아니에요');
     const n = data.workouts.length;
-    if (!confirm(`백업 파일의 운동 ${n}회 기록으로 지금 데이터를 바꿀까요? 현재 기록은 사라져요.`)) return;
+    if (!await ask(`백업 파일의 운동 ${n}회 기록으로 지금 데이터를 바꿀까요? 현재 기록은 사라져요.`)) return;
     S = data; S.routines ||= []; S.settings ||= { rest: 90 }; S.dayMarks ||= {}; S.since ||= S.workouts.map(w => w.date).sort()[0] || dstr();
     save(); toast('백업을 불러왔어요'); go('today');
   } catch (e) { toast('불러오지 못했어요: ' + e.message); }
@@ -1079,6 +1079,26 @@ function screenDiag() {
 fitScreen();
 addEventListener('resize', fitScreen);
 addEventListener('orientationchange', () => setTimeout(fitScreen, 300));
+
+/* ---------- 앱 안 확인 창 ----------
+   브라우저 기본 confirm()은 휴대폰마다 모양이 다르고, 일부 환경(미리보기 창, 일부 웹뷰)에서는
+   창을 띄우지 않고 바로 '취소'로 처리한다. 그래서 앱이 직접 그린 확인 창을 쓴다. */
+function ask(msg, okLabel = '확인', danger = /지울|삭제|사라/.test(msg)) {
+  return new Promise(resolve => {
+    const box = document.createElement('div');
+    box.className = 'askwrap';
+    box.innerHTML = `<div class="backdrop"></div><div class="pop ask" role="alertdialog"><p></p>
+      <div class="askbtns"><button class="btn ghost" data-a="0">취소</button><button class="btn${danger ? ' danger' : ''}" data-a="1">${okLabel}</button></div></div>`;
+    box.querySelector('p').textContent = msg;
+    const done = v => { box.remove(); resolve(v); };
+    box.addEventListener('click', e => {
+      const b = e.target.closest('[data-a]');
+      if (b) done(b.dataset.a === '1'); else if (e.target.classList.contains('backdrop')) done(false);
+    });
+    document.body.appendChild(box);
+    box.querySelector('[data-a="1"]').focus({ preventScroll: true });
+  });
+}
 
 /* ---------- boot ---------- */
 load();

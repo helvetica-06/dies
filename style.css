@@ -309,3 +309,11 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .pop .rt { margin-top: 8px; }
 .pop .free { margin-top: 12px; background: none; border: 1.5px dashed var(--mut); color: var(--tx); }
 @keyframes popin { from { opacity: 0; transform: translate(-50%, -50%) scale(.88); } }
+
+/* 앱 안 확인 창 */
+.askwrap { position: absolute; inset: 0; z-index: 70; }
+.pop.ask { width: min(calc(100% - 56px), 340px); padding: 20px 18px 16px; }
+.pop.ask p { margin: 0 0 18px; font-size: 16px; line-height: 1.5; }
+.askbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.askbtns .btn { padding: 12px 0; }
+.btn.danger { background: var(--red); color: #fff; }

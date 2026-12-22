@@ -219,8 +219,8 @@ small { color: var(--mut); }
 .cd.now small { color: #111; background: var(--ac); border-radius: 6px; padding: 2px 5px; font-weight: 700; margin-top: -2px; }
 .cd i, .k { display: block; position: relative; width: 20px; height: 20px; }
 .cd.o i, .k.o { border: 2.5px solid var(--ac); border-radius: 50%; }
-.cd.r i::after, .cd.rf i::after, .k.r::after { content: ''; position: absolute; inset: 2px; border: 2.5px solid var(--blue); border-radius: 3px; }
-.cd.rf i::after { border-color: rgba(90, 169, 255, .35); }
+.cd.r i::after, .cd.rf i::after, .k.r::after { content: ''; position: absolute; left: 3px; right: 3px; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px; background: var(--blue); }
+.cd.rf i::after { background: rgba(90, 169, 255, .35); }
 .cd.x i::before, .cd.x i::after, .k.x::before, .k.x::after { content: ''; position: absolute; left: 50%; top: 1px; bottom: 1px; width: 2.5px; margin-left: -1.25px; border-radius: 2px; background: var(--red); transform: rotate(45deg); }
 .cd.x i::after, .k.x::after { transform: rotate(-45deg); }
 .calsum { display: flex; justify-content: center; gap: 18px; margin-top: 10px; font-size: 13px; color: var(--mut); }
@@ -228,7 +228,7 @@ small { color: var(--mut); }
 .calsum b { color: var(--tx); }
 .calsum .k { width: 14px; height: 14px; }
 .calsum .k.o { border-width: 2px; }
-.calsum .k.r::after { inset: 1px; border-width: 2px; }
+.calsum .k.r::after { left: 1px; right: 1px; height: 2.5px; margin-top: -1.25px; }
 .calsum .k.x::before, .calsum .k.x::after { width: 2px; top: 0; bottom: 0; }
 .calset { display: block; width: 100%; text-align: center; font-size: 13px; padding: 10px 0 0; }
 .sheet .card { background: var(--card2); }

@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -45,7 +45,7 @@ const e1rm = (w, r) => (!w || !r ? 0 : r === 1 ? w : w * (1 + r / 30));
 
 /* ---------- state ---------- */
 let S;
-const ui = { view: 'today', editId: null, routineId: null, open: new Set(), progEx: null, progMetric: null, sheet: null };
+const ui = { calMonth: null, view: 'today', editId: null, routineId: null, open: new Set(), progEx: null, progMetric: null, sheet: null };
 
 const DEMO = (new URLSearchParams(location.search).get('demo') || '').toLowerCase();
 function load() {
@@ -55,7 +55,8 @@ function load() {
     S = { v: 1, exercises: SEED.map(([name, part, type]) => ({ id: uid(), name, part, type })), workouts: [], routines: [], settings: { rest: 90 }, lastBackup: null };
     save();
   }
-  S.workouts ||= []; S.routines ||= []; S.settings ||= { rest: 90 };
+  S.workouts ||= []; S.routines ||= []; S.settings ||= { rest: 90 }; S.dayMarks ||= {};
+  if (!S.since) { S.since = S.workouts.map(w => w.date).sort()[0] || dstr(); save(); }
 }
 function save() {
   if (DEMO) return; // 예시 모드는 아무것도 저장하지 않는다
@@ -152,15 +153,52 @@ function render() {
   $('#tabs').innerHTML = TABS.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="tab" data-v="${k}">${svg(k)}<span>${l}</span></button>`).join('');
 }
 
-function weekLine() {
-  const days = new Set(S.workouts.filter(w => logged(w) && daysAgo(w.date) < 7 && daysAgo(w.date) >= 0).map(w => w.date));
-  const cells = [];
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date(); d.setDate(d.getDate() - i);
-    const ds = dstr(d);
-    cells.push(`<i class="${days.has(ds) ? 'on' : ''}${i === 0 ? ' now' : ''}" title="${ds}">${DOW[d.getDay()]}</i>`);
+/* ---------- calendar ---------- */
+const doneDates = () => new Set(S.workouts.filter(logged).map(w => w.date));
+const restConfigured = () => Array.isArray(S.settings.restDays);
+/** 그날 계획: 'rest' | 'work' | null(쉬는 요일 미설정) */
+function planFor(ds) {
+  const mk = S.dayMarks[ds];
+  if (mk) return mk;
+  if (!restConfigured()) return null;
+  return S.settings.restDays.includes(pdate(ds).getDay()) ? 'rest' : 'work';
+}
+/** o 운동함 · r 쉼 · x 빠짐 · rf 쉴 예정 · '' 표시 없음 */
+function dayStatus(ds, done, t) {
+  if (done.has(ds)) return 'o';
+  const plan = planFor(ds);
+  if (ds > t) return plan === 'rest' ? 'rf' : '';
+  if (ds < S.since && !S.dayMarks[ds]) return '';
+  if (plan === 'rest') return 'r';
+  if (plan === 'work' && ds < t) return 'x';
+  return '';
+}
+function calendarHTML() {
+  const t = dstr();
+  const ym = ui.calMonth || t.slice(0, 7);
+  const [y, m] = ym.split('-').map(Number);
+  const first = new Date(y, m - 1, 1).getDay(), days = new Date(y, m, 0).getDate();
+  const done = doneDates();
+  let cells = '', cO = 0, cR = 0, cX = 0;
+  for (let i = 0; i < first; i++) cells += '<span></span>';
+  for (let d = 1; d <= days; d++) {
+    const ds = `${y}-${pad(m)}-${pad(d)}`;
+    const st = dayStatus(ds, done, t);
+    if (st === 'o') cO++; else if (st === 'r') cR++; else if (st === 'x') cX++;
+    cells += `<button class="cd ${st}${ds === t ? ' now' : ''}${ds > t ? ' fut' : ''}" data-act="day" data-d="${ds}" aria-label="${dlabel(ds)}"><small>${d}</small><i></i></button>`;
   }
-  return `<div class="week">${cells.join('')}<span>최근 7일 중 <b>${days.size}</b>일</span></div>`;
+  return `<section class="card cal">
+    <div class="calh"><button data-act="calnav" data-v="-1" aria-label="이전 달">‹</button><b>${y}년 ${m}월</b><button data-act="calnav" data-v="1" aria-label="다음 달">›</button></div>
+    <div class="calg dow">${[...DOW].map(c => `<span>${c}</span>`).join('')}</div>
+    <div class="calg">${cells}</div>
+    <div class="calsum"><span><i class="k o"></i>운동 <b>${cO}</b></span><span><i class="k r"></i>휴식 <b>${cR}</b></span><span><i class="k x"></i>빠짐 <b>${cX}</b></span></div>
+    ${restConfigured() ? '' : `<button class="lnk calset" data-act="tab" data-v="settings">쉬는 요일을 정하면 휴식(–)과 빠진 날(X)도 표시돼요 ›</button>`}
+  </section>`;
+}
+function logDate(ds) {
+  if (ds === dstr()) { if (!todayW()) createW(ds); save(); closeSheet(); return go('today'); }
+  const w = createW(ds); w.created = pdate(ds).getTime() + 12 * 36e5;
+  save(); closeSheet(); ui.editId = w.id; go('edit');
 }
 
 function backupBanner() {
@@ -174,7 +212,8 @@ function backupBanner() {
 function viewToday() {
   const t = dstr();
   const w = todayW();
-  let h = `<header class="hero"><div class="motto">Nulla dies sine linea</div><h1>${dlabel(t)}</h1>${weekLine()}</header>`;
+  let h = `<header class="hero"><div class="motto">Nulla dies sine linea</div><h1>${dlabel(t)}</h1></header>`;
+  h += calendarHTML();
   h += backupBanner();
   if (!w) {
     h += `<section class="card start"><p class="big">오늘 운동을 시작해볼까요?</p>
@@ -411,6 +450,9 @@ function viewSettings() {
   const nW = S.workouts.filter(logged).length;
   const lb = S.lastBackup ? new Date(S.lastBackup).toLocaleDateString('ko-KR') : '없음';
   return `<header class="ph"><h1>설정</h1></header>
+  <div class="lbl">쉬는 요일</div>
+  <section class="card"><div class="chips dowpick">${[...DOW].map((c, i) => `<button class="chip${restConfigured() && S.settings.restDays.includes(i) ? ' on' : ''}" data-act="restday" data-v="${i}">${c}</button>`).join('')}</div>
+  <p class="hint">${!restConfigured() ? '쉬는 요일을 골라주세요. 달력에 고른 요일은 –로, 나머지 요일에 운동을 안 하면 X로 표시돼요.' : S.settings.restDays.length ? `매주 ${S.settings.restDays.map(i => DOW[i]).join('·')}요일은 쉬고, 나머지 요일에 운동을 안 하면 X로 표시돼요.` : '쉬는 요일 없이 매일 운동으로 설정됐어요.'} 그날만 다르면 달력에서 날짜를 눌러 바꿀 수 있어요.</p></section>
   <div class="lbl">휴식 타이머</div>
   <section class="card"><div class="chips">${[0, 60, 90, 120, 150, 180].map(v => `<button class="chip${v === rest ? ' on' : ''}" data-act="rest" data-v="${v}">${v ? (v % 60 ? `${Math.floor(v / 60)}분 ${v % 60}초` : `${v / 60}분`) : '끄기'}</button>`).join('')}</div>
   <p class="hint">세트 완료(✓)를 누르면 자동으로 시작돼요. 소리는 무음 모드에서는 나지 않고, 앱이 화면에 떠 있을 때만 확실히 울려요.</p></section>
@@ -462,6 +504,19 @@ function renderSheet() {
     inner = `<div class="sh-head"><b>${dlabel(w.date)}</b><button class="lnk" data-act="sheetclose">닫기</button></div>
       <div class="sum">${sumText(w)}</div><div class="dbody">${body}${w.note ? `<div class="dnote">${esc(w.note)}</div>` : ''}</div>
       <div class="sh-foot row"><button class="btn ghost red" data-act="wdel" data-w="${w.id}">삭제</button><button class="btn" data-act="wedit" data-w="${w.id}">수정</button></div>`;
+  } else if (sh.type === 'day') {
+    const ds = sh.d, t = dstr();
+    const ws = S.workouts.filter(w => w.date === ds && w.entries.length).sort(byDateAsc);
+    const st = dayStatus(ds, doneDates(), t);
+    const label = { o: '운동한 날', r: '휴식한 날', x: '운동하기로 했는데 안 한 날', rf: '쉬는 날 예정' }[st] || (ds > t && planFor(ds) === 'work' ? '운동하는 날 예정' : ds === t ? '오늘' : '');
+    const def = restConfigured() ? (S.settings.restDays.includes(pdate(ds).getDay()) ? '휴식' : '운동') : '미설정';
+    const mk = S.dayMarks[ds] || '';
+    inner = `<div class="sh-head"><b>${dlabel(ds)}</b><button class="lnk" data-act="sheetclose">닫기</button></div>
+      ${label ? `<p class="hint top">${label}</p>` : ''}
+      ${ws.map(workoutCard).join('')}
+      <div class="lbl">이 날은</div>
+      <div class="chips"><button class="chip${!mk ? ' on' : ''}" data-act="daymark" data-v="">요일 설정대로 (${def})</button><button class="chip${mk === 'rest' ? ' on' : ''}" data-act="daymark" data-v="rest">쉬는 날</button><button class="chip${mk === 'work' ? ' on' : ''}" data-act="daymark" data-v="work">운동하는 날</button></div>
+      ${!ws.length && ds <= t ? `<div class="sh-foot"><button class="btn wide" data-act="daylog" data-d="${ds}">이 날 운동 기록하기</button></div>` : ''}`;
   } else if (sh.type === 'pastnew') {
     const y = new Date(); y.setDate(y.getDate() - 1);
     inner = `<div class="sh-head"><b>다른 날 기록 추가</b><button class="lnk" data-act="sheetclose">닫기</button></div>
@@ -583,10 +638,21 @@ const A = {
   pastcreate: () => {
     const v = $('#pastdate').value;
     if (!v) return toast('날짜를 골라주세요');
-    const w = createW(v); w.created = pdate(v).getTime() + 12 * 36e5;
-    save(); closeSheet();
-    if (v === dstr()) return go('today');
-    ui.editId = w.id; go('edit');
+    logDate(v);
+  },
+  day: d => openSheet({ type: 'day', d: d.d }),
+  daymark: d => { const ds = ui.sheet.d; if (d.v) S.dayMarks[ds] = d.v; else delete S.dayMarks[ds]; save(); renderSheet(); render(); },
+  daylog: d => logDate(d.d),
+  calnav: d => {
+    const [y, m] = (ui.calMonth || dstr().slice(0, 7)).split('-').map(Number);
+    const n = new Date(y, m - 1 + Number(d.v), 1);
+    ui.calMonth = `${n.getFullYear()}-${pad(n.getMonth() + 1)}`; render();
+  },
+  restday: d => {
+    const v = Number(d.v);
+    let a = restConfigured() ? S.settings.restDays.slice() : [];
+    a = a.includes(v) ? a.filter(x => x !== v) : [...a, v];
+    S.settings.restDays = a.sort(); save(); render();
   },
   rnew: () => { const r = { id: uid(), name: '', exIds: [] }; S.routines.push(r); save(); ui.routineId = r.id; go('redit'); setTimeout(() => { const i = $('.title-in'); i && i.focus(); }, 50); },
   redit: d => { ui.routineId = d.r; go('redit'); },
@@ -661,7 +727,7 @@ async function importBackup(file) {
     if (!data || !Array.isArray(data.exercises) || !Array.isArray(data.workouts)) throw new Error('Dies 백업 파일이 아니에요');
     const n = data.workouts.length;
     if (!confirm(`백업 파일의 운동 ${n}회 기록으로 지금 데이터를 바꿀까요? 현재 기록은 사라져요.`)) return;
-    S = data; S.routines ||= []; S.settings ||= { rest: 90 };
+    S = data; S.routines ||= []; S.settings ||= { rest: 90 }; S.dayMarks ||= {}; S.since ||= S.workouts.map(w => w.date).sort()[0] || dstr();
     save(); toast('백업을 불러왔어요'); go('today');
   } catch (e) { toast('불러오지 못했어요: ' + e.message); }
   finally { const i = $('#importfile'); if (i) i.value = ''; }
@@ -758,39 +824,42 @@ function demoData(weeks) {
     '하체날': [['스쿼트', 80, 6, 4, 5], ['레그 프레스', 140, 10, 3, 10], ['레그 컬', 35, 12, 3, 2.5], ['러닝머신', 0, 0, 1, 0]],
     '어깨날': [['오버헤드 프레스', 37.5, 8, 4, 2.5], ['사이드 레터럴 레이즈', 8, 15, 3, 1], ['페이스 풀', 20, 15, 3, 2.5], ['풀업', 0, 6, 3, 0]],
   };
-  const DAYS = [[0, '가슴날'], [1, '등날'], [3, '하체날'], [5, '어깨날']];
+  const BY_DOW = { 1: '가슴날', 2: '등날', 4: '하체날', 6: '어깨날' }; // 월·화·목·토
   const NOTES = ['컨디션 좋음', '잠을 못 자서 조금 무거웠음', '마지막 세트 자세 무너짐, 다음엔 무게 유지', '', '', '', '점심 늦게 먹어서 힘 없었음', ''];
   let seed = 7;
   const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
   const start = new Date(); start.setHours(12, 0, 0, 0); start.setDate(start.getDate() - weeks * 7);
-  const workouts = [];
-  let k = 0;
-  for (let wk = 0; wk < weeks; wk++) {
-    for (const [off, rname] of DAYS) {
-      const d = new Date(start); d.setDate(d.getDate() + wk * 7 + off);
-      if (dstr(d) >= dstr()) continue;
-      const w = { id: uid(), date: dstr(d), created: d.getTime(), note: NOTES[k++ % NOTES.length], entries: [] };
-      for (const [name, base, reps, nsets, inc] of PLAN[rname]) {
-        const ex = exercises.find(x => x.name === name);
-        const sets = [];
-        for (let i = 0; i < nsets; i++) {
-          const s = newSet(); s.done = true;
-          if (ex.type === 'cardio') { s.t = 20 + wk * 5; s.d = Math.round((2.8 + wk * 0.6 + rnd() * 0.3) * 10) / 10; }
-          else if (ex.type === 'bodyweight') { s.r = Math.max(3, reps + wk - i - (rnd() < 0.3 ? 1 : 0)); }
-          else {
-            s.w = base + inc * wk;
-            s.r = Math.max(4, reps - (i >= nsets - 1 ? 2 : i >= 2 ? 1 : 0) + (rnd() < 0.25 ? 1 : 0));
-            if (i === nsets - 1 && base === PLAN[rname][0][1]) s.rpe = rnd() < 0.5 ? 8 : 9;
-          }
-          sets.push(s);
+  const workouts = [], dayMarks = {};
+  let k = 0, nth = 0;
+  for (let di = 0; di < weeks * 7; di++) {
+    const d = new Date(start); d.setDate(d.getDate() + di);
+    const rname = BY_DOW[d.getDay()];
+    if (!rname || dstr(d) >= dstr()) continue;
+    const wk = Math.floor(di / 7);
+    nth++;
+    if (weeks >= 3 && nth === 6) continue; // 하루 빼먹음 → X
+    if (weeks >= 3 && nth === 9) { dayMarks[dstr(d)] = 'rest'; continue; } // 그날만 쉬는 날로 바꿈 → –
+    const w = { id: uid(), date: dstr(d), created: d.getTime(), note: NOTES[k++ % NOTES.length], entries: [] };
+    for (const [name, base, reps, nsets, inc] of PLAN[rname]) {
+      const ex = exercises.find(x => x.name === name);
+      const sets = [];
+      for (let i = 0; i < nsets; i++) {
+        const s = newSet(); s.done = true;
+        if (ex.type === 'cardio') { s.t = 20 + wk * 5; s.d = Math.round((2.8 + wk * 0.6 + rnd() * 0.3) * 10) / 10; }
+        else if (ex.type === 'bodyweight') { s.r = Math.max(3, reps + wk - i - (rnd() < 0.3 ? 1 : 0)); }
+        else {
+          s.w = base + inc * wk;
+          s.r = Math.max(4, reps - (i >= nsets - 1 ? 2 : i >= 2 ? 1 : 0) + (rnd() < 0.25 ? 1 : 0));
+          if (i === nsets - 1 && base === PLAN[rname][0][1]) s.rpe = rnd() < 0.5 ? 8 : 9;
         }
-        w.entries.push({ id: uid(), exId: ex.id, sets });
+        sets.push(s);
       }
-      workouts.push(w);
+      w.entries.push({ id: uid(), exId: ex.id, sets });
     }
+    workouts.push(w);
   }
   const routines = Object.entries(PLAN).map(([name, list]) => ({ id: uid(), name, exIds: list.map(([n]) => id(n)) }));
-  return { v: 1, exercises, workouts, routines, settings: { rest: 90 }, lastBackup: Date.now() };
+  return { v: 1, exercises, workouts, routines, dayMarks, since: dstr(start), settings: { rest: 90, restDays: [0, 3, 5] }, lastBackup: Date.now() };
 }
 
 /* ---------- boot ---------- */

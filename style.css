@@ -202,3 +202,35 @@ small { color: var(--mut); }
 .demo span { margin-right: auto; min-width: 0; }
 .demo a { white-space: nowrap; flex-shrink: 0; color: #f5d36b; text-decoration: none; padding: 4px 9px; border-radius: 8px; background: rgba(245, 211, 107, .12); }
 .demo a.on { background: #f5d36b; color: #111; font-weight: 700; }
+
+/* month calendar */
+.cal { padding: 12px 10px 12px; }
+.calh { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 8px; }
+.calh b { font-size: 16px; }
+.calh button { width: 36px; height: 32px; border-radius: 10px; font-size: 22px; line-height: 1; color: var(--mut); }
+.calh button:active { background: var(--card2); }
+.calg { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.calg.dow span { text-align: center; font-size: 11px; color: var(--mut); padding-bottom: 4px; }
+.calg.dow span:first-child { color: #e88; }
+.cd { height: 50px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 5px; gap: 5px; }
+.cd:active { background: var(--card2); }
+.cd small { font-size: 11px; color: var(--mut); line-height: 1; }
+.cd.fut small { color: #4d5158; }
+.cd.now small { color: #111; background: var(--ac); border-radius: 6px; padding: 2px 5px; font-weight: 700; margin-top: -2px; }
+.cd i, .k { display: block; position: relative; width: 20px; height: 20px; }
+.cd.o i, .k.o { border: 2.5px solid var(--ac); border-radius: 50%; }
+.cd.r i::after, .cd.rf i::after, .k.r::after { content: ''; position: absolute; left: 4px; right: 4px; top: 50%; height: 2.5px; margin-top: -1.25px; border-radius: 2px; background: #6b7079; }
+.cd.rf i::after { background: #3d4148; }
+.cd.x i::before, .cd.x i::after, .k.x::before, .k.x::after { content: ''; position: absolute; left: 50%; top: 1px; bottom: 1px; width: 2.5px; margin-left: -1.25px; border-radius: 2px; background: var(--red); transform: rotate(45deg); }
+.cd.x i::after, .k.x::after { transform: rotate(-45deg); }
+.calsum { display: flex; justify-content: center; gap: 18px; margin-top: 10px; font-size: 13px; color: var(--mut); }
+.calsum span { display: flex; align-items: center; gap: 6px; }
+.calsum b { color: var(--tx); }
+.calsum .k { width: 14px; height: 14px; }
+.calsum .k.o { border-width: 2px; }
+.calsum .k.r::after { left: 2px; right: 2px; height: 2px; }
+.calsum .k.x::before, .calsum .k.x::after { width: 2px; top: 0; bottom: 0; }
+.calset { display: block; width: 100%; text-align: center; font-size: 13px; padding: 10px 0 0; }
+.sheet .card { background: var(--card2); }
+.dowpick { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.dowpick .chip { padding: 0; }

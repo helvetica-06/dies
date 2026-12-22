@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.15.4';
+const VERSION = '1.16.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -369,7 +369,7 @@ function viewEdit() {
 
 function viewRoutines() {
   let h = `<header class="ph"><h1>루틴</h1><button class="btn sm" data-act="rnew">＋ 새 루틴</button></header>`;
-  if (!S.routines.length) return h + `<div class="empty">예: "가슴날", "하체날"처럼<br>자주 하는 종목 묶음을 만들어두세요.</div>`;
+  if (!S.routines.length) return h + `<div class="empty">예: "Push Day", "Leg Day"처럼<br>자주 하는 종목 묶음을 만들어두세요.</div>`;
   for (const r of S.routines) {
     const names = r.exIds.map(id => (exById(id) || {}).name).filter(Boolean);
     h += `<section class="card rc">
@@ -390,7 +390,7 @@ function viewRoutineEdit() {
       <button data-act="rdelex" data-i="${i}">✕</button></div></div>`;
   }).join('');
   return `<div class="bar"><button class="lnk" data-act="tab" data-v="routines">‹ 루틴</button></div>
-    <input class="title-in" data-rname="${r.id}" value="${esc(r.name)}" placeholder="루틴 이름 (예: 가슴날)">
+    <input class="title-in" data-rname="${r.id}" value="${esc(r.name)}" placeholder="루틴 이름 (예: Push Day)">
     <section class="card">${items || '<div class="empty sm">종목을 추가하세요</div>'}</section>
     <button class="btn wide ghost add" data-act="pick" data-kind="r" data-id="${r.id}">＋ 종목 추가</button>
     <button class="btn wide" data-act="startRoutine" data-r="${r.id}" ${r.exIds.length ? '' : 'disabled'}>이 루틴으로 오늘 운동 시작</button>
@@ -931,12 +931,12 @@ function demoData(weeks) {
   const id = n => exercises.find(x => x.name === n).id;
   // [종목, 시작 무게, 목표 횟수, 세트 수, 주당 증량]
   const PLAN = {
-    '가슴날': [['벤치프레스', 60, 8, 4, 2.5], ['인클라인 덤벨 프레스', 20, 10, 3, 2], ['펙덱 플라이', 40, 12, 3, 5], ['케이블 푸시다운', 25, 12, 3, 2.5]],
-    '등날': [['랫풀다운', 50, 10, 4, 2.5], ['바벨 로우', 50, 8, 3, 2.5], ['시티드 케이블 로우', 45, 10, 3, 2.5], ['덤벨 컬', 12, 10, 3, 1]],
-    '하체날': [['스쿼트', 80, 6, 4, 5], ['레그 프레스', 140, 10, 3, 10], ['레그 컬', 35, 12, 3, 2.5], ['러닝머신', 0, 0, 1, 0]],
-    '어깨날': [['오버헤드 프레스', 37.5, 8, 4, 2.5], ['사이드 레터럴 레이즈', 8, 15, 3, 1], ['페이스 풀', 20, 15, 3, 2.5], ['풀업', 0, 6, 3, 0]],
+    'Push Day': [['벤치프레스', 60, 8, 4, 2.5], ['인클라인 덤벨 프레스', 20, 10, 3, 2], ['펙덱 플라이', 40, 12, 3, 5], ['케이블 푸시다운', 25, 12, 3, 2.5]],
+    'Pull Day': [['랫풀다운', 50, 10, 4, 2.5], ['바벨 로우', 50, 8, 3, 2.5], ['시티드 케이블 로우', 45, 10, 3, 2.5], ['덤벨 컬', 12, 10, 3, 1]],
+    'Leg Day': [['스쿼트', 80, 6, 4, 5], ['레그 프레스', 140, 10, 3, 10], ['레그 컬', 35, 12, 3, 2.5], ['러닝머신', 0, 0, 1, 0]],
+    'Upper Day': [['오버헤드 프레스', 37.5, 8, 4, 2.5], ['사이드 레터럴 레이즈', 8, 15, 3, 1], ['페이스 풀', 20, 15, 3, 2.5], ['풀업', 0, 6, 3, 0]],
   };
-  const BY_DOW = { 1: '가슴날', 2: '등날', 4: '하체날', 6: '어깨날' }; // 월·화·목·토
+  const BY_DOW = { 1: 'Push Day', 2: 'Pull Day', 4: 'Leg Day', 6: 'Upper Day' }; // 월·화·목·토
   const NOTES = ['컨디션 좋음', '잠을 못 자서 조금 무거웠음', '마지막 세트 자세 무너짐, 다음엔 무게 유지', '', '', '', '점심 늦게 먹어서 힘 없었음', ''];
   let seed = 7;
   const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);

@@ -321,3 +321,4 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 /* 완료 화면: 상세 보기 버튼 */
 .dtoggle { display: block; width: 100%; margin-top: 12px; padding: 10px 0; border-radius: 12px; background: var(--card2); color: var(--mut); font-size: 14px; }
 .ddetail { margin-top: 4px; animation: fade .2s ease; }
+.dayplan.two { grid-template-columns: repeat(2, 1fr); }

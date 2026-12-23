@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.18.0';
+const VERSION = '1.19.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -52,12 +52,13 @@ let S;
 const ui = { calMonth: null, view: 'today', editId: null, routineId: null, open: new Set(), progEx: null, progMetric: null, sheet: null };
 
 const DEMO = (new URLSearchParams(location.search).get('demo') || '').toLowerCase();
+const nameKey = n => n.toLowerCase().replace(/\s/g, '');
 /** 기본 목록에 새로 생긴 종목을 기존 데이터에 추가한다. 이름이 같은 종목과 기록은 건드리지 않는다. */
 function syncSeed() {
   if (S.seedV === SEED_V) return false;
-  const key = n => n.toLowerCase().replace(/\s/g, '');
-  const have = new Set(S.exercises.map(x => key(x.name)));
-  for (const [name, part, type] of SEED) if (!have.has(key(name))) S.exercises.push({ id: uid(), name, part, type });
+  // 이름을 고친 기본 종목(seedSkip)은 원래 이름으로 다시 넣지 않는다
+  const have = new Set([...S.exercises.map(x => nameKey(x.name)), ...(S.seedSkip || [])]);
+  for (const [name, part, type] of SEED) if (!have.has(nameKey(name))) S.exercises.push({ id: uid(), name, part, type });
   S.seedV = SEED_V;
   return true;
 }
@@ -603,11 +604,12 @@ function renderSheet() {
       <div class="plist" id="plist"></div>
       <div class="sh-foot"><button class="btn wide" id="padd" data-act="pickadd"></button></div>`;
   } else if (sh.type === 'newex') {
-    inner = `<div class="sh-head"><button class="lnk" data-act="newexback">‹ 뒤로</button><b>새 종목</b><span></span></div>
+    inner = `<div class="sh-head"><button class="lnk" data-act="newexback">‹ 뒤로</button><b>${sh.exId ? '종목 수정' : '새 종목'}</b><span></span></div>
       <input class="search" id="nxname" placeholder="종목 이름" value="${esc(sh.name)}" autocomplete="off">
       <div class="lbl">부위</div><div class="chips">${PARTS.map(p => `<button class="chip${sh.part === p ? ' on' : ''}" data-act="nxpart" data-v="${p}">${p}</button>`).join('')}</div>
-      <div class="lbl">기록 방식</div><div class="chips">${Object.entries(TYPES).map(([k, l]) => `<button class="chip${sh.etype === k ? ' on' : ''}" data-act="nxtype" data-v="${k}">${l}</button>`).join('')}</div>
-      <div class="sh-foot"><button class="btn wide" data-act="newexsave">만들기</button></div>`;
+      <div class="lbl">기록 방식</div><div class="chips">${Object.entries(TYPES).map(([k, l]) => `<button class="chip${sh.etype === k ? ' on' : ''}" data-act="nxtype" data-v="${k}" ${typeLocked(sh, k) ? 'disabled' : ''}>${l}</button>`).join('')}</div>
+      ${sh.exId && hasRecord(sh.exId) ? `<p class="hint">지난 기록의 숫자는 그대로 있고, 새 기록 방식으로 다시 계산돼요. 이미 기록이 있어서 ${exById(sh.exId).type === 'cardio' ? '유산소를 다른 방식으로는' : '유산소로는'} 바꿀 수 없어요.</p>` : ''}
+      <div class="sh-foot"><button class="btn wide" data-act="newexsave">${sh.exId ? '저장' : '만들기'}</button></div>`;
   } else if (sh.type === 'wdetail') {
     const w = findW(sh.id);
     if (!w) { closeSheet(); return; }
@@ -650,11 +652,16 @@ function renderSheet() {
   el.innerHTML = `<div class="backdrop" data-act="sheetclose"></div><div class="sheet">${inner}</div>`;
   if (sh.type === 'pick') renderPickList();
 }
+const hasRecord = exId => S.workouts.some(w => w.entries.some(e => e.exId === exId && e.sets.some(hasVal)));
+/** 유산소(분·km)와 나머지(kg·회)는 입력칸이 달라서, 기록이 있으면 서로 바꾸지 못하게 한다 */
+function typeLocked(sh, type) {
+  return !!sh.exId && hasRecord(sh.exId) && (exById(sh.exId).type === 'cardio') !== (type === 'cardio');
+}
 function renderPickList() {
   const sh = ui.sheet;
   const q = sh.q.trim().toLowerCase();
   const last = lastUsedMap();
-  const item = x => `<button class="pi${sh.sel.includes(x.id) ? ' on' : ''}" data-act="pickex" data-x="${x.id}"><span>${esc(x.name)}</span><small>${TYPES[x.type]}</small><i>✓</i></button>`;
+  const item = x => `<div class="pirow"><button class="pi${sh.sel.includes(x.id) ? ' on' : ''}" data-act="pickex" data-x="${x.id}"><i>✓</i><span>${esc(x.name)}</span><small>${TYPES[x.type]}</small></button><button class="pedit" data-act="exedit" data-x="${x.id}" aria-label="${esc(x.name)} 수정">수정</button></div>`;
   let h = '';
   const list = S.exercises.filter(x => (!sh.part || x.part === sh.part) && (!q || x.name.toLowerCase().replace(/\s/g, '').includes(q.replace(/\s/g, ''))));
   if (!q && !sh.part) {
@@ -673,6 +680,9 @@ function renderPickList() {
   b.disabled = !sh.sel.length;
   b.textContent = sh.sel.length ? `${sh.sel.length}개 추가` : '종목을 선택하세요';
 }
+
+/** 종목 수정·만들기 창에서 목록으로 돌아올 때 보던 위치를 되살린다 */
+function backToPick(back) { openSheet(back); const l = $('#plist'); if (l) l.scrollTop = back.y || 0; }
 
 /* ---------- actions ---------- */
 function ctx(d) {
@@ -705,15 +715,27 @@ const A = {
     if (target.kind === 'w') setTimeout(() => scroller().scrollTo({ top: scroller().scrollHeight, behavior: 'smooth' }), 30);
   },
   newex: () => openSheet({ type: 'newex', name: ui.sheet.q.trim(), part: ui.sheet.part || null, etype: 'weight', back: ui.sheet }),
-  newexback: () => openSheet(ui.sheet.back),
-  nxpart: d => { ui.sheet.part = d.v; if (d.v === '유산소') ui.sheet.etype = 'cardio'; renderSheet(); },
+  exedit: d => {
+    const x = exById(d.x), back = ui.sheet; if (!x) return;
+    back.y = $('#plist').scrollTop;
+    openSheet({ type: 'newex', exId: x.id, name: x.name, part: x.part, etype: x.type, back });
+  },
+  newexback: () => backToPick(ui.sheet.back),
+  nxpart: d => { ui.sheet.part = d.v; if (d.v === '유산소' && !ui.sheet.exId) ui.sheet.etype = 'cardio'; renderSheet(); },
   nxtype: d => { ui.sheet.etype = d.v; renderSheet(); },
   newexsave: () => {
     const sh = ui.sheet;
     const name = (sh.name || '').trim();
     if (!name) return toast('종목 이름을 적어주세요');
     if (!sh.part) return toast('부위를 골라주세요');
-    if (S.exercises.some(x => x.name === name)) return toast('같은 이름의 종목이 이미 있어요');
+    if (S.exercises.some(x => x.id !== sh.exId && nameKey(x.name) === nameKey(name))) return toast('같은 이름의 종목이 이미 있어요');
+    if (sh.exId) {
+      const x = exById(sh.exId);
+      if (nameKey(x.name) !== nameKey(name)) (S.seedSkip ||= []).push(nameKey(x.name));
+      x.name = name; x.part = sh.part; x.type = sh.etype;
+      save(); render(); backToPick(sh.back); toast('종목을 수정했어요');
+      return;
+    }
     const ex = { id: uid(), name, part: sh.part, type: sh.etype, custom: true };
     S.exercises.push(ex); save();
     const back = sh.back; back.sel.push(ex.id); back.q = ''; back.part = null;

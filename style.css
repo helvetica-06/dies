@@ -328,3 +328,8 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .bwrow .in { width: 110px; flex: none; }
 .anote { display: block; margin: 0 2px 10px; font-size: 12px; color: var(--mut); text-align: left; }
 .anote.need { color: var(--ac); }
+
+/* 종목 목록: 선택 + 수정 */
+.pirow { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.pirow .pi { flex: 1; width: auto; min-width: 0; border-bottom: 0; }
+.pedit { flex: none; height: 44px; padding: 0 4px 0 14px; font-size: 13px; color: var(--ac); }

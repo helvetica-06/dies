@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.28.1';
+const VERSION = '1.29.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -60,7 +60,7 @@ const e1rm = (w, r) => (!w || !r ? 0 : r === 1 ? w : w * (1 + r / 30));
 
 /* ---------- state ---------- */
 let S;
-const ui = { calMonth: null, histMonth: null, histPart: null, histBy: 'part', histEx: null, histMore: false, view: 'today', editId: null, routineId: null, open: new Set(), progEx: null, progMetric: null, sheet: null };
+const ui = { calMonth: null, histMonth: null, histPart: null, histBy: 'part', histVal: 'vol', histEx: null, histMore: false, view: 'today', editId: null, routineId: null, open: new Set(), progEx: null, progMetric: null, sheet: null };
 
 const DEMO = (new URLSearchParams(location.search).get('demo') || '').toLowerCase();
 const nameKey = n => n.toLowerCase().replace(/\s/g, '');
@@ -482,54 +482,63 @@ function volBy(ws, key) {
   return o;
 }
 const volByPart = ws => volBy(ws, ex => ex.part);
+/** 운동한 횟수: 하루 운동에서 세트를 몇 개 했든 1회. 볼륨이 없는 맨몸·유산소도 센다 */
+function cntBy(ws, key) {
+  const o = {};
+  for (const w of ws) for (const k of new Set(w.entries.filter(e => exById(e.exId) && e.sets.some(hasVal)).map(e => key(exById(e.exId))))) o[k] = (o[k] || 0) + 1;
+  return o;
+}
+const isCnt = () => ui.histVal === 'cnt';
+const histOf = (ws, key) => (isCnt() ? cntBy : volBy)(ws, key);
+const valText = v => (isCnt() ? `${v || 0}회` : kgText(v));
 const kgText = v => `${Math.round(v || 0).toLocaleString()}kg`;
-const diffText = (a, b, vs) => { const d = Math.round((a || 0) - (b || 0)); return `${vs}보다 ${d < 0 ? '−' : '+'}${Math.abs(d).toLocaleString()}kg`; };
-/** 종목별: 볼륨이 큰 순서로 가로 막대. 처음에는 7개만 보여준다 */
+const diffText = (a, b, vs) => { const d = Math.round((a || 0) - (b || 0)); return d ? `${vs}보다 ${d < 0 ? '−' : '+'}${valText(Math.abs(d))}` : `${vs}과 같아요`; };
+/** 종목별: 볼륨이나 횟수가 큰 순서로 가로 막대. 처음에는 7개만 보여준다 */
 function exBars(mws, pws, hasPast, vs) {
-  const a = volBy(mws, ex => ex.id), b = volBy(pws, ex => ex.id), top = 7;
-  const all = Object.keys(a).sort((x, y) => a[y] - a[x]);
-  if (!all.length) return '<div class="empty sm">이 달에는 볼륨 기록이 없어요</div>';
+  const a = histOf(mws, ex => ex.id), b = histOf(pws, ex => ex.id), vol = volBy(mws, ex => ex.id), top = 7;
+  const all = Object.keys(a).sort((x, y) => a[y] - a[x] || (vol[y] || 0) - (vol[x] || 0));
+  if (!all.length) return `<div class="empty sm">이 달에는 ${isCnt() ? '운동' : '볼륨'} 기록이 없어요</div>`;
   let ids = ui.histMore ? all : all.slice(0, top);
   if (ui.histEx && a[ui.histEx] && !ids.includes(ui.histEx)) ids = [...ids, ui.histEx];
   const mx = Math.max(...ids.map(id => Math.max(a[id], b[id] || 0)));
   const pct = v => (v / mx * 100).toFixed(1);
   return `<div class="xbars${ui.histEx ? ' picked' : ''}">${ids.map(id => { const ex = exById(id), on = ui.histEx === id;
-    return `<button class="${on ? 'on' : ''}" data-act="histex" data-x="${id}" aria-pressed="${on}" aria-label="${esc(ex.name)} 볼륨 ${kgText(a[id])}${b[id] ? `, ${vs} ${kgText(b[id])}` : ''}"><span class="xt"><b>${esc(ex.name)}</b><small>${esc(ex.part)}</small><em>${kgText(a[id])}</em></span><span class="xp"><i style="width:${pct(a[id])}%;background:${colorOf(ex.part)}"></i>${b[id] ? `<u style="left:${pct(b[id])}%"></u>` : ''}</span></button>`; }).join('')}</div>
+    return `<button class="${on ? 'on' : ''}" data-act="histex" data-x="${id}" aria-pressed="${on}" aria-label="${esc(ex.name)} ${isCnt() ? '횟수' : '볼륨'} ${valText(a[id])}${b[id] ? `, ${vs} ${valText(b[id])}` : ''}"><span class="xt"><b>${esc(ex.name)}</b><small>${esc(ex.part)}</small><em>${valText(a[id])}</em></span><span class="xp"><i style="width:${pct(a[id])}%;background:${colorOf(ex.part)}"></i>${b[id] ? `<u style="left:${pct(b[id])}%"></u>` : ''}</span></button>`; }).join('')}</div>
     ${all.length > top ? `<button class="lnk xmore" data-act="histmore">${ui.histMore ? '접기 ▴' : `${all.length}종목 모두 보기 ▾`}</button>` : ''}`;
 }
-/** 한 달 볼륨을 부위별로 비교한다. 점선 = 지난달(이번 달을 볼 때는 지난달 같은 날짜까지) */
+/** 한 달 볼륨이나 횟수를 부위별·종목별로 비교한다. 점선 = 지난달(이번 달을 볼 때는 지난달 같은 날짜까지) */
 function monthChart(ym, mws, first, last) {
   const cur = dstr().slice(0, 7), now = ym === cur, pm = addMonth(ym, -1), day = dstr().slice(8);
   const pws = S.workouts.filter(w => w.date.startsWith(pm) && (!now || w.date.slice(8) <= day));
-  const a = volByPart(mws), b = volByPart(pws), hasPast = Object.keys(b).length > 0;
-  const ps = Object.keys(PCOLOR).concat('기타').filter((p, i) => i < 5 || a[p] || b[p]);
+  const a = histOf(mws, ex => ex.part), b = histOf(pws, ex => ex.part), hasPast = Object.keys(b).length > 0;
+  const ps = Object.keys(PCOLOR).concat('유산소', '기타').filter((p, i) => i < 5 || a[p] || b[p]);
   const mx = Math.max(1, ...ps.map(p => Math.max(a[p] || 0, b[p] || 0))), H = 180;
   // 점선이 막대 바로 위에 있으면 숫자를 점선 위로 올린다
   const px = v => Math.round((v || 0) / mx * H), labelY = p => { const x = px(a[p]), y = hasPast ? px(b[p]) : 0; return (y > x && y < x + 22 ? y + 2 : x) + 3; };
-  const ton = v => (v ? (v < 1000 ? `${Math.round(v)}kg` : `${(v / 1000).toFixed(1)}t`) : '-');
+  const ton = v => (v ? isCnt() ? `${v}회` : (v < 1000 ? `${Math.round(v)}kg` : `${(v / 1000).toFixed(1)}t`) : '-');
   // 며칠 전은 이번 달을 볼 때만. 볼륨이 없는 맨몸 운동도 한 것으로 센다
   const lastDay = {};
   if (now) for (const w of S.workouts) if (w.date <= dstr()) for (const p of partsIn(w)) if (!lastDay[p] || lastDay[p] < w.date) lastDay[p] = w.date;
   const agoN = p => (lastDay[p] ? daysAgo(lastDay[p]) : null), oldest = Math.max(...ps.map(p => agoN(p) ?? -1));
   const agoT = p => { const n = agoN(p); return n == null ? '-' : n === 0 ? '오늘' : n === 1 ? '어제' : `${n}일 전`; };
-  const tot = Object.values(a).reduce((x, y) => x + y, 0), days = new Set(mws.filter(logged).map(w => w.date)).size;
+  const tot = Object.values(volByPart(mws)).reduce((x, y) => x + y, 0), days = new Set(mws.filter(logged).map(w => w.date)).size;
   const [y, m] = ym.split('-').map(Number), sel = ui.histPart;
   const vs = now ? '지난달 같은 기간' : '전달';
   let hint = hasPast ? `점선은 ${vs}이에요` : '막대를 누르면 그 부위만 모아 봐요';
   if (sel) {
-    hint = `${sel} ${kgText(a[sel])}` + (hasPast ? ` · ${diffText(a[sel], b[sel], vs)}` : '');
+    hint = `${sel} ${valText(a[sel])}` + (hasPast ? ` · ${diffText(a[sel], b[sel], vs)}` : '');
   }
   if (ui.histBy === 'ex') {
-    const id = ui.histEx, xa = volBy(mws, ex => ex.id), xb = volBy(pws, ex => ex.id);
-    hint = id ? `${esc(exById(id).name)} ${kgText(xa[id])}` + (xb[id] ? ` · ${diffText(xa[id], xb[id], vs)}` : hasPast ? ` · ${vs}에는 안 했어요` : '')
+    const id = ui.histEx, xa = histOf(mws, ex => ex.id), xb = histOf(pws, ex => ex.id);
+    hint = id ? `${esc(exById(id).name)} ${valText(xa[id])}` + (xb[id] ? ` · ${diffText(xa[id], xb[id], vs)}` : hasPast ? ` · ${vs}에는 안 했어요` : '')
       : !Object.keys(xa).length ? '' : hasPast ? `세로 점선은 ${vs}이에요` : '막대를 누르면 그 종목만 모아 봐요';
   }
   return `<section class="card mchart">
     <div class="calh"><button data-act="histnav" data-v="${addMonth(ym, -1)}" ${ym <= first ? 'disabled' : ''} aria-label="이전 달">‹</button>
       <div><b>${y === new Date().getFullYear() ? '' : `${y}년 `}${m}월</b><small>${days}일 운동${tot ? ` · 볼륨 ${Math.round(tot).toLocaleString()}kg` : ''}</small></div>
       <button data-act="histnav" data-v="${addMonth(ym, 1)}" ${ym >= last ? 'disabled' : ''} aria-label="다음 달">›</button></div>
-    <div class="eqrow hseg">${[['part', '부위별'], ['ex', '종목별']].map(([v, l]) => `<button class="${ui.histBy === v ? 'on' : ''}" data-act="histby" data-v="${v}" aria-pressed="${ui.histBy === v}">${l}</button>`).join('')}</div>
-    ${ui.histBy === 'ex' ? exBars(mws, pws, hasPast, vs) : `<div class="mbars${sel ? ' picked' : ''}" style="grid-template-columns:repeat(${ps.length},minmax(0,1fr))">${ps.map(p => `<button class="${sel === p ? 'on' : ''}" data-act="histpart" data-v="${p}" aria-pressed="${sel === p}" aria-label="${p} 볼륨 ${Math.round(a[p] || 0)}kg${hasPast ? `, ${vs} ${Math.round(b[p] || 0)}kg` : ''}${now ? `, 마지막 운동 ${agoT(p)}` : ''}">
+    <div class="hsegs">${[['histBy', 'histby', [['part', '부위별'], ['ex', '종목별']]], ['histVal', 'histval', [['vol', '볼륨'], ['cnt', '횟수']]]].map(([k, act, o]) => `<div class="eqrow hseg">${o.map(([v, l]) => `<button class="${ui[k] === v ? 'on' : ''}" data-act="${act}" data-v="${v}" aria-pressed="${ui[k] === v}">${l}</button>`).join('')}</div>`).join('')}</div>
+    ${ui.histBy === 'ex' ? exBars(mws, pws, hasPast, vs) : `<div class="mbars${sel ? ' picked' : ''}" style="grid-template-columns:repeat(${ps.length},minmax(0,1fr))">${ps.map(p => `<button class="${sel === p ? 'on' : ''}" data-act="histpart" data-v="${p}" aria-pressed="${sel === p}" aria-label="${p} ${isCnt() ? '횟수' : '볼륨'} ${valText(a[p])}${hasPast ? `, ${vs} ${valText(b[p])}` : ''}${now ? `, 마지막 운동 ${agoT(p)}` : ''}">
       <span class="plot"><em style="bottom:${labelY(p)}px">${ton(a[p])}</em><i style="height:${Math.round((a[p] || 0) / mx * H)}px;background:${colorOf(p)}"></i>${hasPast && b[p] ? `<u style="bottom:${Math.round(b[p] / mx * H)}px"></u>` : ''}</span>
       <span class="pn">${p}</span>${now ? `<small class="${agoN(p) != null && agoN(p) === oldest && oldest > 1 ? 'old' : ''}">${agoT(p)}</small>` : ''}</button>`).join('')}</div>`}
     <p class="hint">${hint}</p></section>`;
@@ -1197,6 +1206,7 @@ const A = {
   daylog: d => logDate(d.d),
   calfold: () => { ui.calOpen = !ui.calOpen; render(); },
   histnav: d => { ui.histMonth = d.v; ui.histPart = ui.histEx = null; render(); },
+  histval: d => { ui.histVal = d.v; ui.histPart = ui.histEx = null; render(); },
   histby: d => { ui.histBy = d.v; ui.histPart = ui.histEx = null; render(); },
   histex: d => { ui.histEx = ui.histEx === d.x ? null : d.x; render(); },
   histmore: () => { ui.histMore = !ui.histMore; render(); },

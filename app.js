@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.34.0';
+const VERSION = '1.35.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -540,7 +540,7 @@ function rowHTML(w, e, ex, s, i, p) {
     h += `<div class="setx">
       <div class="rpe"><span>RPE</span>${[6, 7, 8, 9, 10].map(v => `<button class="chip${s.rpe === v ? ' on' : ''}" data-act="rpe" data-v="${v}" ${ids}>${v}</button>`).join('')}</div>
       <input class="in note" ${ids} data-f="note" placeholder="세트 메모" value="${esc(s.note)}">
-      <div class="setb">${ex.type === 'cardio' ? '' : `<button class="lnk" data-act="dropadd" ${ids}>＋ 드롭세트</button>`}<button class="lnk red" data-act="delset" ${ids}>이 세트 삭제</button></div></div>`;
+      <div class="setb">${ex.type === 'cardio' ? '' : `<button class="lnk" data-act="dropadd" ${ids}>＋ 드롭세트</button><button class="lnk" data-act="dropadd" data-n="2" ${ids}>＋ 드롭세트 ×2</button>`}<button class="lnk red" data-act="delset" ${ids}>이 세트 삭제</button></div></div>`;
   }
   return h;
 }
@@ -1266,8 +1266,8 @@ const A = {
   setmenu: d => { ui.open.has(d.s) ? ui.open.delete(d.s) : ui.open.add(d.s); render(); },
   rpe: d => { const { s } = ctx(d); const v = Number(d.v); s.rpe = s.rpe === v ? null : v; save(); render(); },
   dropadd: d => {
-    const { s } = ctx(d), q = { id: uid(), w: null, r: null };
-    (s.drops ||= []).push(q); ui.open.delete(s.id); save(); render();
+    const { s } = ctx(d), qs = Array.from({ length: Number(d.n) || 1 }, () => ({ id: uid(), w: null, r: null })), q = qs[0];
+    (s.drops ||= []).push(...qs); ui.open.delete(s.id); save(); render();
     const i = document.querySelector(`input[data-g="${q.id}"]`); focusIn(i);
   },
   dropdel: d => { const { s } = ctx(d); s.drops = s.drops.filter(q => q.id !== d.g); if (!s.drops.length) delete s.drops; save(); render(); },
@@ -1452,9 +1452,9 @@ const PAD_ON = navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').m
 function numAttr(int) { return PAD_ON ? `readonly data-pad="${int ? 'int' : 'dec'}" inputmode="none"` : `inputmode="${int ? 'numeric' : 'decimal'}"`; }
 const focusIn = i => { if (!i) return; if (i.dataset.pad) padOpen(i); else i.focus({ preventScroll: true }); };
 const padAll = () => [...(ui.sheet ? $('#sheet') : $('#view')).querySelectorAll('[data-pad]')];
-/** 같은 세트(드롭 줄은 그 줄)의 다음 칸. 없으면 null */
+/** 같은 세트의 다음 칸. 드롭 줄이 여러 개면 다음 드롭 줄로 이어진다. 없으면 null */
 function padNext() {
-  const d = kp.el.dataset, row = d.s && padAll().filter(x => x.dataset.s === d.s && x.dataset.g === d.g);
+  const d = kp.el.dataset, row = d.s && padAll().filter(x => x.dataset.s === d.s && !x.dataset.g === !d.g);
   return row ? row[row.indexOf(kp.el) + 1] || null : null;
 }
 function padOpen(i) {

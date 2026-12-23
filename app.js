@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.20.0';
+const VERSION = '1.20.1';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -363,7 +363,7 @@ function entryHTML(w, e, idx) {
   const prev = prevFor(e.exId, w);
   const ps = prev ? prev.e.sets.filter(hasVal) : [];
   const prevLine = prev
-    ? `<div class="prev"><span>지난번 ${short(prev.w.date)}</span> ${ps.map(s => esc(setText(ex.type, s))).join(', ')}</div>`
+    ? `<div class="prev"><span>지난번 ${short(prev.w.date)}</span> ${ps.length}세트</div>`
     : `<div class="prev first">첫 기록이에요</div>`;
   const [h1, h2] = HEAD[ex.type];
   const rows = e.sets.map((s, i) => rowHTML(w, e, ex, s, i, ps[i] || ps[ps.length - 1])).join('');
@@ -807,7 +807,12 @@ const A = {
     } else s.done = false;
     save(); render();
   },
-  addset: d => { const { e } = ctx(d); e.sets.push(newSet(e.sets[e.sets.length - 1])); save(); render(); },
+  addset: d => {
+    const { w, e } = ctx(d), prev = prevFor(e.exId, w);
+    // 지난번에 같은 번호의 세트가 있으면 빈칸으로 두어 그때 숫자가 흐리게 보이게 하고, 없으면 바로 앞 세트를 복사한다
+    const had = prev && prev.e.sets.filter(hasVal).length > e.sets.length;
+    e.sets.push(newSet(had ? null : e.sets[e.sets.length - 1])); save(); render();
+  },
   setmenu: d => { ui.open.has(d.s) ? ui.open.delete(d.s) : ui.open.add(d.s); render(); },
   rpe: d => { const { s } = ctx(d); const v = Number(d.v); s.rpe = s.rpe === v ? null : v; save(); render(); },
   delset: d => { const { e, s } = ctx(d); e.sets.splice(e.sets.indexOf(s), 1); ui.open.delete(s.id); save(); render(); },

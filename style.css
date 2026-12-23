@@ -468,3 +468,9 @@ html:has(body.locked) { background: var(--card); }
 [data-pad] { cursor: pointer; -webkit-user-select: none; user-select: none; }
 /* 펌핑 세트 이름 */
 .pumph { margin: 10px 2px 2px; color: var(--ac); font-size: 13px; font-weight: 700; }
+/* 완료 화면 그래프 */
+.dbars { margin: 2px 0 14px; }
+.dbar { padding: 7px 2px; }
+.dbar .dd { min-width: 46px; text-align: right; }
+.dbar .dd.up { color: var(--ac); }
+.dbars .hint { margin-top: 6px; }

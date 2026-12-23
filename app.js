@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.36.0';
+const VERSION = '1.37.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -108,7 +108,7 @@ const e1rm = (w, r) => (!w || !r ? 0 : r === 1 ? w : w * (1 + r / 30));
 
 /* ---------- state ---------- */
 let S;
-const ui = { calMonth: null, histMonth: null, histPart: null, histBy: 'part', histVal: 'vol', histEx: null, histMore: false, view: 'today', editId: null, routineId: null, open: new Set(), progEx: null, progMetric: null, sheet: null };
+const ui = { calMonth: null, histMonth: null, histPart: null, histBy: 'part', histVal: 'vol', doneVal: 'vol', histEx: null, histMore: false, view: 'today', editId: null, routineId: null, open: new Set(), progEx: null, progMetric: null, sheet: null };
 
 const kp = { el: null, from: '', fresh: false }; // 숫자 키패드가 열려 있는 칸
 const DEMO = (new URLSearchParams(location.search).get('demo') || '').toLowerCase();
@@ -454,6 +454,29 @@ function prInfo(w, ex) {
   return r;
 }
 const prTag = (w, ex) => { const i = prInfo(w, ex); return `<span class="pr">신기록</span>${i ? `<span class="prv">${i.val}${i.since ? ` · ${i.since}` : ''}</span>` : ''}`; };
+/** 완료 화면 그래프: 이 운동의 종목별 볼륨이나 최고 중량. 점선 = 지난번 같은 종목. 체중을 쓰는 종목은 실제로 든 무게로 센다 */
+function doneBars(w) {
+  const top = ui.doneVal === 'top', no = [];
+  const val = (ex, sets, o) => {
+    if (ex.type !== 'weight' && !usesBw(ex)) return 0;
+    return top ? Math.max(0, ...sets.flatMap(loadsOf).map(q => effSet(ex, q, o).w || 0)) : sets.reduce((a, q) => a + volOf(ex, q, o), 0);
+  };
+  const list = [];
+  for (const id of new Set(w.entries.map(e => e.exId))) {
+    const ex = exById(id), sets = w.entries.filter(e => e.exId === id).flatMap(e => e.sets.filter(hasVal));
+    if (!ex || !sets.length) continue;
+    const prev = prevFor(id, w), v = val(ex, sets, w);
+    if (v > 0) list.push({ ex, v, b: prev ? val(ex, prev.e.sets.filter(hasVal), prev.w) : 0 }); else no.push(ex.name);
+  }
+  if (!list.length) return '';
+  list.sort((a, b) => b.v - a.v);
+  const mx = Math.max(...list.flatMap(x => [x.v, x.b])), pct = v => (v / mx * 100).toFixed(1), r1 = v => Math.round(v * 10) / 10;
+  const kg = v => (top ? `${fmt(r1(v))}kg` : kgText(v));
+  const diff = x => { if (!x.b) return '첫 기록'; const d = top ? r1(x.v - x.b) : Math.round(x.v) - Math.round(x.b); return d ? `${d > 0 ? '+' : '−'}${top ? fmt(Math.abs(d)) : Math.abs(d).toLocaleString()}` : '같음'; };
+  return `<div class="dbars"><div class="eqrow">${[['vol', '볼륨'], ['top', '최고 중량']].map(([v, l]) => `<button class="${ui.doneVal === v ? 'on' : ''}" data-act="doneval" data-v="${v}" aria-pressed="${ui.doneVal === v}">${l}</button>`).join('')}</div>
+    ${list.map(x => { const d = diff(x); return `<div class="dbar"><span class="xt"><b>${esc(x.ex.name)}</b><small>${esc(x.ex.part)}</small><em>${kg(x.v)}</em><small class="dd${d[0] === '+' ? ' up' : ''}">${d}</small></span><span class="xp"><i style="width:${pct(x.v)}%;background:${colorOf(x.ex.part)}"></i>${x.b ? `<u style="left:${pct(x.b)}%"></u>` : ''}</span></div>`; }).join('')}
+    ${list.some(x => x.b) ? '<p class="hint">점선은 지난번 같은 종목이에요</p>' : ''}${no.length ? `<p class="hint">그래프에 없는 종목: ${esc(no.join(', '))} (${no.some(n => S.exercises.some(x => x.name === n && usesBw(x))) ? '체중이나 ' : ''}무게 기록이 없어요)</p>` : ''}</div>`;
+}
 /** i: 오늘 몇 번째 운동인지(0부터), busyNow: 다른 운동을 하는 중이면 이어서 하기를 숨긴다 */
 function doneCard(w, i = 0, busyNow = false) {
   const prs = prsOf(w);
@@ -470,6 +493,7 @@ function doneCard(w, i = 0, busyNow = false) {
     <div class="dc-top"><span class="dc-ok"></span><div><b>${i ? `${i + 1}번째 운동 완료` : '오늘 운동 완료'}</b><small>${new Date(w.finished).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}에 끝냄</small></div>
       ${i ? '' : `<button class="bwbtn" data-act="bwedit" data-d="${w.date}">${S.bwLog[w.date] != null || S.fatLog[w.date] != null ? `<b>${S.bwLog[w.date] != null ? `${fmt(S.bwLog[w.date])}kg` : `${fmt(S.fatLog[w.date])}%`}</b><small>${S.bwLog[w.date] == null ? '체지방' : S.fatLog[w.date] != null ? `체지방 ${fmt(S.fatLog[w.date])}%` : '체중'}</small>` : '<span>＋ 체중 기록</span>'}</button>`}</div>
     <div class="stats dstats">${dur ? `<div><b>${dur}</b><small>운동 시간</small></div>` : ''}<div><b>${w.entries.length}</b><small>종목</small></div><div><b>${n}</b><small>세트</small></div>${vol ? `<div><b>${Math.round(vol).toLocaleString()}</b><small>볼륨 kg</small></div>` : ''}</div>
+    ${doneBars(w)}
     <button class="dtoggle" data-act="donedetail" data-w="${w.id}">${ui.doneDetail === w.id ? '상세 접기 ▴' : '상세 보기 ▾'}</button>
     ${ui.doneDetail === w.id ? `<div class="ddetail">${rows}${w.note ? `<div class="dnote">${esc(w.note)}</div>` : ''}</div>` : ''}
     ${busyNow ? '' : `<button class="btn wide ghost" data-act="resume" data-w="${w.id}">이어서 하기 · 수정</button>`}
@@ -1357,6 +1381,7 @@ const A = {
     w.finished = Date.now();
     stopRest(); save(); go('today'); toast('수고했어요! 오늘도 한 줄 ✓');
   },
+  doneval: d => { ui.doneVal = d.v; render(); },
   donedetail: d => { ui.doneDetail = ui.doneDetail === d.w ? null : d.w; render(); },
   resume: d => { const w = findW(d.w); if (!w) return; w.finished = null; save(); render(); },
   wedit: d => {

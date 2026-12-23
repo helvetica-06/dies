@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.30.1';
+const VERSION = '1.31.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -39,6 +39,54 @@ const SEED = [
   ['러닝머신', '유산소', 'cardio'], ['실내 사이클', '유산소', 'cardio'], ['천국의 계단', '유산소', 'cardio'],
   ['로잉머신', '유산소', 'cardio'], ['야외 러닝', '유산소', 'cardio'],
 ];
+
+/* 세부 부위. 색은 고정이고, 팔은 이두(파랑)·삼두(주황)·전완(초록) 계열로 묶는다 */
+const SUBS = {
+  가슴: { 윗가슴: '#3987e5', 중간가슴: '#d95926', 아랫가슴: '#199e70', 전거근: '#c98500' },
+  등: { 광배근: '#3987e5', '중하부 승모근': '#d95926', '상부 승모근': '#199e70', 척추기립근: '#c98500' },
+  하체: { 앞허벅지: '#3987e5', 뒤허벅지: '#d95926', 엉덩이: '#199e70', 내전근: '#c98500', 외전근: '#9085e9', 종아리: '#e24d8b' },
+  어깨: { 전면: '#3987e5', 측면: '#d95926', 후면: '#199e70' },
+  팔: { '이두 장두': '#3987e5', '이두 단두': '#9cc6f5', '삼두 장두': '#d95926', '삼두 외측두': '#f09a75', '삼두 내측두': '#f8cdb9', 전완근: '#199e70' },
+  복근: { 윗배: '#3987e5', 아랫배: '#d95926', 옆구리: '#199e70' },
+};
+/* 기본 종목이 쓰는 곳: '주로 / 보조'. 종목 수정에서 고르면 그 값(x.sub)이 먼저다 */
+const SUB_SEED = `
+중간가슴: 벤치프레스, 덤벨 벤치프레스, 체스트 프레스 머신, 펙덱 플라이, 푸시업, 덤벨 플라이, 스미스 머신 벤치프레스
+중간가슴 / 아랫가슴: 케이블 크로스오버
+윗가슴 / 중간가슴: 인클라인 벤치프레스, 인클라인 덤벨 프레스, 인클라인 프레스 머신, 인클라인 덤벨 플라이
+아랫가슴 / 중간가슴: 디클라인 케이블 크로스오버, 딥스, 어시스트 딥스
+전거근+아랫가슴: 덤벨 풀오버
+광배근: 암 풀다운
+광배근 / 중하부 승모근: 랫풀다운, 언더 그립 랫풀다운, 와이드 맥그립 랫풀다운, 풀업, 친업, 어시스트 풀업, 시티드 로우, 시티드 로우 머신, 맥그립 시티드 로우, 원암 시티드 로우, 원암 시티드 로우 머신, 원암 덤벨 로우, 하이로우 머신, 원암 하이로우 머신, 원암 케이블 하이로우
+광배근 / 중하부 승모근+척추기립근: 바벨 로우
+중하부 승모근 / 광배근: 티바 로우, 와이드 그립 시티드 로우, 와이드 맥그립 시티드 로우
+중하부 승모근 / 상부 승모근: 중상부 바벨 로우
+척추기립근: 백 익스텐션
+척추기립근 / 상부 승모근: 데드리프트
+앞허벅지: 레그 익스텐션, 원 레그 익스텐션
+앞허벅지 / 엉덩이: 스쿼트, 레그 프레스, V스쿼트, 런지
+앞허벅지+엉덩이: 불가리안 스플릿 스쿼트
+뒤허벅지: 레그 컬
+뒤허벅지 / 엉덩이: 루마니안 데드리프트
+엉덩이 / 뒤허벅지: 힙 쓰러스트
+내전근: 힙 어덕션
+종아리: 카프 레이즈
+전면 / 측면: 오버헤드 프레스, 덤벨 숄더 프레스
+측면: 사이드 레터럴 레이즈, 케이블 사이드 레터럴 레이즈
+후면: 리어 델트 플라이, 리어 델트 플라이 머신, 케이블 리어 델트 플라이, 페이스 풀
+이두 장두+이두 단두: 바벨 컬, 덤벨 컬
+이두 장두 / 전완근: 해머 컬, 케이블 해머 컬
+삼두 외측두+삼두 내측두: 케이블 푸시다운
+삼두 외측두 / 삼두 내측두: 로프 푸시다운
+삼두 외측두 / 삼두 장두: 케이블 킥백
+삼두 장두 / 삼두 외측두+삼두 내측두: 오버헤드 트라이셉스 익스텐션, 케이블 오버헤드 익스텐션, 라잉 트라이셉스 익스텐션
+윗배: 크런치, 케이블 크런치
+아랫배: 행잉 레그 레이즈`;
+const SUB_MAP = {};
+for (const line of SUB_SEED.trim().split('\n')) {
+  const [where, names] = line.split(':'), [m, a] = where.split('/').map(x => x.split('+').map(y => y.trim()));
+  for (const n of names.split(',')) SUB_MAP[n.toLowerCase().replace(/\s/g, '')] = { m, a: a || [] };
+}
 
 const SEED_V = 6; // SEED에 종목을 추가하면 1 올린다 → 이미 쓰던 폰에도 빠진 종목이 들어간다
 
@@ -501,6 +549,46 @@ function viewHistory() {
 }
 
 const addMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number); return dstr(new Date(y, m - 1 + n, 1)).slice(0, 7); };
+/** 종목이 쓰는 세부 부위 { m: 주로, a: 보조 }. 부위를 바꿔서 안 맞게 된 값은 버린다 */
+function subOf(ex) {
+  const ok = SUBS[ex.part] || {}, o = ex.sub || SUB_MAP[nameKey(ex.name)] || {};
+  return { m: (o.m || []).filter(x => ok[x]), a: (o.a || []).filter(x => ok[x]) };
+}
+/** 주로 쓰는 곳 70%, 보조 30%. 한쪽만 골랐으면 그쪽이 100% */
+function subShare(ex) {
+  const { m, a } = subOf(ex), o = {};
+  const M = a.length ? (m.length ? 0.7 : 0) : 1;
+  for (const x of m) o[x] = M / m.length;
+  for (const x of a) o[x] = (1 - M) / a.length;
+  return m.length || a.length ? o : { '': 1 };
+}
+/** 고른 부위 안에서 세부 부위가 차지하는 비율(원그래프) */
+function pieHTML(part, ws) {
+  const cols = SUBS[part]; if (!cols) return '';
+  const byEx = histOf(ws, ex => ex.id), sum = {}, unset = [];
+  let tot = 0;
+  for (const [id, v] of Object.entries(byEx)) {
+    const ex = exById(id); if (ex.part !== part) continue;
+    tot += v;
+    for (const [k, r] of Object.entries(subShare(ex))) { sum[k] = (sum[k] || 0) + v * r; if (!k) unset.push(ex.name); }
+  }
+  if (!tot) return `<p class="hint pnone">${!isCnt() && ws.some(w => partsIn(w).includes(part)) ? '이 달에는 볼륨이 없어요. 횟수로 보면 비율이 나와요' : `이 달에는 ${part} 기록이 없어요`}</p>`;
+  const rows = [...Object.keys(cols), ...(sum[''] ? [''] : [])].map(k => ({ k, v: sum[k] || 0, c: cols[k] || '#5e636b' }));
+  // 반올림해도 합이 100이 되게 나머지가 큰 것부터 1씩 더한다
+  rows.forEach(r => { r.x = r.v / tot * 100; r.p = Math.floor(r.x + 1e-9); });
+  [...rows].sort((a, b) => (b.x - b.p) - (a.x - a.p)).slice(0, 100 - rows.reduce((a, r) => a + r.p, 0)).forEach(r => { r.p++; });
+  let at = 0;
+  const pt = t => `${(60 + 58 * Math.sin(t * 2 * Math.PI)).toFixed(2)} ${(60 - 58 * Math.cos(t * 2 * Math.PI)).toFixed(2)}`;
+  const pies = rows.filter(r => r.v > 0).map(r => {
+    const f = r.v / tot, a = at, b = at += f;
+    return f > 0.9999 ? `<circle cx="60" cy="60" r="58" fill="${r.c}"/>` : `<path d="M60 60L${pt(a)}A58 58 0 ${f > 0.5 ? 1 : 0} 1 ${pt(b)}Z" fill="${r.c}"/>`;
+  }).join('');
+  const label = k => k || '안 고른 종목';
+  return `<div class="pie"><div class="pt"><b>${part} 세부 부위</b><small>${isCnt() ? '횟수' : '볼륨'} 비율</small></div>
+    <div class="pw"><svg viewBox="0 0 120 120" role="img" aria-label="${part} ${rows.filter(r => r.v).map(r => `${label(r.k)} ${r.p}%`).join(', ')}">${pies}</svg>
+    <ul>${rows.map(r => `<li class="${r.v ? '' : 'zero'}"><i style="background:${r.c}"></i><span>${label(r.k)}</span><b>${r.v && !r.p ? '1% 미만' : `${r.p}%`}</b></li>`).join('')}</ul></div>
+    ${unset.length ? `<p class="hint">${esc(unset.join(', '))}: 종목 수정에서 세부 부위를 고르면 비율에 들어가요</p>` : ''}</div>`;
+}
 function volBy(ws, key) {
   const o = {};
   for (const w of ws) for (const e of w.entries) {
@@ -557,7 +645,7 @@ function monthChart(ym, mws, first, last) {
   const tot = Object.values(volByPart(mws)).reduce((x, y) => x + y, 0), days = new Set(mws.filter(logged).map(w => w.date)).size;
   const [y, m] = ym.split('-').map(Number), sel = ui.histPart;
   const vs = now ? '지난달 같은 기간' : '전달';
-  let hint = hasPast ? `점선은 ${vs}이에요` : '막대를 누르면 그 부위만 모아 봐요';
+  let hint = hasPast ? `점선은 ${vs} · 막대를 누르면 세부 부위가 나와요` : '막대를 누르면 세부 부위 비율이 나와요';
   if (sel) {
     hint = `${sel} ${valText(a[sel])}` + (hasPast ? ` · ${diffText(a[sel], b[sel], vs)}` : '');
   }
@@ -574,7 +662,7 @@ function monthChart(ym, mws, first, last) {
     ${ui.histBy === 'ex' ? exBars(mws, pws, hasPast, vs) : `<div class="mbars${sel ? ' picked' : ''}" style="grid-template-columns:repeat(${ps.length},minmax(0,1fr))">${ps.map(p => `<button class="${sel === p ? 'on' : ''}" data-act="histpart" data-v="${p}" aria-pressed="${sel === p}" aria-label="${p} ${isCnt() ? '횟수' : '볼륨'} ${valText(a[p])}${hasPast ? `, ${vs} ${valText(b[p])}` : ''}${now ? `, 마지막 운동 ${agoT(p)}` : ''}">
       <span class="plot"><em style="bottom:${labelY(p)}px">${ton(a[p])}</em><i style="height:${Math.round((a[p] || 0) / mx * H)}px;background:${colorOf(p)}"></i>${hasPast && b[p] ? `<u style="bottom:${Math.round(b[p] / mx * H)}px"></u>` : ''}</span>
       <span class="pn">${p}</span>${now ? `<small class="${agoN(p) != null && agoN(p) === oldest && oldest > 1 ? 'old' : ''}">${agoT(p)}</small>` : ''}</button>`).join('')}</div>`}
-    <p class="hint">${hint}</p></section>`;
+    <p class="hint">${hint}</p>${sel && ui.histBy === 'part' ? pieHTML(sel, mws) : ''}</section>`;
 }
 
 function viewEdit() {
@@ -911,6 +999,7 @@ function renderSheet() {
     inner = `<div class="sh-head"><button class="lnk" data-act="newexback">‹ 뒤로</button><b>${sh.exId ? '종목 수정' : '새 종목'}</b><span></span></div>
       <input class="search" id="nxname" placeholder="종목 이름" value="${esc(sh.name)}" autocomplete="off">
       <div class="lbl">부위</div><div class="chips">${PARTS.map(p => `<button class="chip${sh.part === p ? ' on' : ''}" data-act="nxpart" data-v="${p}">${p}</button>`).join('')}</div>
+      ${SUBS[sh.part] ? [['m', '주로 쓰는 곳'], ['a', '보조로 쓰는 곳']].map(([k, l]) => `<div class="lbl">${l} (선택)</div><div class="chips">${Object.keys(SUBS[sh.part]).map(x => `<button class="chip${sh.sub[k].includes(x) ? ' on' : ''}" data-act="nxsub" data-k="${k}" data-v="${x}" aria-pressed="${sh.sub[k].includes(x)}">${x}</button>`).join('')}</div>`).join('') : ''}
       ${sh.etype === 'cardio' ? '' : `<div class="lbl">기구</div><div class="chips">${EQUIPS.map(q => `<button class="chip${sh.equip === q ? ' on' : ''}" data-act="nxequip" data-v="${q}">${q}</button>`).join('')}</div>`}
       <div class="lbl">기록 방식</div><div class="chips">${Object.entries(TYPES).map(([k, l]) => `<button class="chip${sh.etype === k ? ' on' : ''}" data-act="nxtype" data-v="${k}" ${typeLocked(sh, k) ? 'disabled' : ''}>${l}</button>`).join('')}</div>
       ${sh.exId && hasRecord(sh.exId) ? `<p class="hint">지난 기록의 숫자는 그대로 있고, 새 기록 방식으로 다시 계산돼요. 이미 기록이 있어서 ${exById(sh.exId).type === 'cardio' ? '유산소를 다른 방식으로는' : '유산소로는'} 바꿀 수 없어요.</p>` : ''}
@@ -1053,11 +1142,11 @@ const A = {
     save(); closeSheet(); render();
     if (target.kind === 'w') setTimeout(() => scroller().scrollTo({ top: scroller().scrollHeight, behavior: 'smooth' }), 30);
   },
-  newex: () => openSheet({ type: 'newex', name: ui.sheet.q.trim(), part: ui.sheet.part || null, equip: ui.sheet.equip || null, etype: ui.sheet.part === '유산소' ? 'cardio' : ui.sheet.equip === '맨몸' ? 'bodyweight' : 'weight', back: ui.sheet }),
+  newex: () => openSheet({ type: 'newex', sub: { m: [], a: [] }, name: ui.sheet.q.trim(), part: ui.sheet.part || null, equip: ui.sheet.equip || null, etype: ui.sheet.part === '유산소' ? 'cardio' : ui.sheet.equip === '맨몸' ? 'bodyweight' : 'weight', back: ui.sheet }),
   exedit: d => {
     const x = exById(d.x), back = ui.sheet; if (!x) return;
     back.y = $('#plist').scrollTop;
-    openSheet({ type: 'newex', exId: x.id, name: x.name, part: x.part, equip: equipOf(x), etype: x.type, note: x.note || '', goals: { ...x.goals }, back });
+    openSheet({ type: 'newex', sub: subOf(x), exId: x.id, name: x.name, part: x.part, equip: equipOf(x), etype: x.type, note: x.note || '', goals: { ...x.goals }, back });
   },
   newexback: () => backToPick(ui.sheet.back),
   // 기구와 기록 방식의 '맨몸'은 늘 같이 움직인다
@@ -1066,7 +1155,13 @@ const A = {
     if (d.v === '맨몸') sh.etype = 'bodyweight'; else if (sh.etype === 'bodyweight') sh.etype = 'weight';
     renderSheet();
   },
-  nxpart: d => { ui.sheet.part = d.v; if (d.v === '유산소' && !ui.sheet.exId) ui.sheet.etype = 'cardio'; renderSheet(); },
+  // 여러 개 고를 수 있고, 같은 곳을 주로와 보조에 동시에 두지는 않는다
+  nxsub: d => {
+    const { sub } = ui.sheet, o = d.k === 'm' ? 'a' : 'm', on = sub[d.k].includes(d.v);
+    sub[d.k] = on ? sub[d.k].filter(x => x !== d.v) : [...sub[d.k], d.v]; sub[o] = sub[o].filter(x => x !== d.v);
+    renderSheet();
+  },
+  nxpart: d => { if (ui.sheet.part !== d.v) ui.sheet.sub = { m: [], a: [] }; ui.sheet.part = d.v; if (d.v === '유산소' && !ui.sheet.exId) ui.sheet.etype = 'cardio'; renderSheet(); },
   nxtype: d => { ui.sheet.etype = d.v; if (d.v === 'bodyweight') ui.sheet.equip = '맨몸'; renderSheet(); },
   newexsave: () => {
     const sh = ui.sheet;
@@ -1082,7 +1177,7 @@ const A = {
     // 기록을 남기고 삭제했던 종목을 다시 만들면 예전 기록째로 되살린다
     const gone = !sh.exId && S.exercises.find(x => x.hidden && nameKey(x.name) === nameKey(name));
     if (gone) {
-      delete gone.hidden; if (note) gone.note = note; if (Object.keys(goals).length) gone.goals = goals; save();
+      delete gone.hidden; if (note) gone.note = note; if (Object.keys(goals).length) gone.goals = goals; if (sh.sub.m.length || sh.sub.a.length) { gone.part = sh.part; gone.sub = sh.sub; } save();
       const back = sh.back; back.sel.push(gone.id); back.q = ''; back.part = null; back.equip = null;
       openSheet(back); return toast('삭제했던 종목을 지난 기록과 함께 되살렸어요');
     }
@@ -1090,11 +1185,11 @@ const A = {
     if (sh.exId) {
       const x = exById(sh.exId);
       if (nameKey(x.name) !== nameKey(name)) (S.seedSkip ||= []).push(nameKey(x.name));
-      x.name = name; x.part = sh.part; x.type = sh.etype; if (sh.equip) x.equip = sh.equip; x.note = note; x.goals = goals;
+      x.name = name; x.part = sh.part; x.type = sh.etype; if (sh.equip) x.equip = sh.equip; x.note = note; x.goals = goals; x.sub = sh.sub;
       save(); render(); backToPick(sh.back); toast('종목을 수정했어요');
       return;
     }
-    const ex = { id: uid(), name, part: sh.part, type: sh.etype, ...(sh.equip && { equip: sh.equip }), note, goals, custom: true };
+    const ex = { id: uid(), name, part: sh.part, type: sh.etype, ...(sh.equip && { equip: sh.equip }), note, goals, sub: sh.sub, custom: true };
     S.exercises.push(ex); save(); toast('종목을 만들었어요');
     const back = sh.back; back.sel.push(ex.id); back.q = ''; back.part = null; back.equip = null;
     openSheet(back);

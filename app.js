@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.32.0';
+const VERSION = '1.33.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -161,7 +161,9 @@ const pastVal = (p, f) => (!p ? null : f === 'rr' ? p.rr ?? p.r : p[f]);
 const loadsOf = s => partsOf(s).flatMap(q => (q.rr != null ? [q, { ...q, r: q.rr }] : [q]));
 /** 지난번 세트 p에 있던 드롭 줄을 빈칸으로 만들어 둔다(숫자는 흐리게 보인다) */
 const blankDrops = (s, p) => { const n = p ? partsOf(p).length - 1 : 0; if (n) s.drops = Array.from({ length: n }, () => ({ id: uid(), w: null, r: null })); return s; };
-const todayW = () => { const t = dstr(); return S.workouts.filter(w => w.date === t).sort((a, b) => a.created - b.created).pop(); };
+const todayWs = () => { const t = dstr(); return S.workouts.filter(w => w.date === t).sort((a, b) => a.created - b.created); };
+/** 오늘 운동. 하루에 여러 번 할 수 있어서, 하고 있는 운동이 있으면 그것을, 없으면 마지막 운동을 고른다 */
+const todayW = () => { const ws = todayWs(); return ws.filter(w => !w.finished).pop() || ws.pop(); };
 
 function byDateDesc(a, b) { return a.date === b.date ? b.created - a.created : a.date < b.date ? 1 : -1; }
 function byDateAsc(a, b) { return -byDateDesc(a, b); }
@@ -384,10 +386,13 @@ function viewToday() {
     h += `<section class="card start"><p class="big">오늘 운동을 시작해볼까요?</p>
       <button class="btn wide gobtn" data-act="startpop">Start!</button></section>`;
   } else if (w.finished) {
-    h += doneCard(w);
+    h += todayWs().map((x, i) => doneCard(x, i)).join('')
+      + `<section class="card start"><p class="big">운동을 하나 더 할까요?</p>
+      <button class="btn wide gobtn" data-act="startpop">Start!</button></section>`;
   } else {
     h += `<div class="wbar"><span class="el"><i></i><b id="elapsed" data-t="${w.created}">${elapsedText(w.created)}</b></span><span class="sum" id="sum-${w.id}">${sumText(w)}</span></div>` + editorHTML(w)
-      + `<button class="btn wide finish" data-act="finish" data-w="${w.id}">운동 끝내기</button>`;
+      + `<button class="btn wide finish" data-act="finish" data-w="${w.id}">운동 끝내기</button>`
+      + todayWs().map((x, i) => (x.finished ? doneCard(x, i, true) : '')).join('');
   }
   return h;
 }
@@ -441,7 +446,8 @@ function prInfo(w, ex) {
   return r;
 }
 const prTag = (w, ex) => { const i = prInfo(w, ex); return `<span class="pr">신기록</span>${i ? `<span class="prv">${i.val}${i.since ? ` · ${i.since}` : ''}</span>` : ''}`; };
-function doneCard(w) {
+/** i: 오늘 몇 번째 운동인지(0부터), busyNow: 다른 운동을 하는 중이면 이어서 하기를 숨긴다 */
+function doneCard(w, i = 0, busyNow = false) {
   const prs = prsOf(w);
   let n = 0, vol = 0;
   const rows = w.entries.map(e => {
@@ -453,12 +459,12 @@ function doneCard(w) {
   }).join('');
   const dur = durText(w);
   return `<section class="card donecard">
-    <div class="dc-top"><span class="dc-ok"></span><div><b>오늘 운동 완료</b><small>${new Date(w.finished).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}에 끝냄</small></div>
-      <button class="bwbtn" data-act="bwedit" data-d="${w.date}">${S.bwLog[w.date] != null || S.fatLog[w.date] != null ? `<b>${S.bwLog[w.date] != null ? `${fmt(S.bwLog[w.date])}kg` : `${fmt(S.fatLog[w.date])}%`}</b><small>${S.bwLog[w.date] == null ? '체지방' : S.fatLog[w.date] != null ? `체지방 ${fmt(S.fatLog[w.date])}%` : '체중'}</small>` : '<span>＋ 체중 기록</span>'}</button></div>
+    <div class="dc-top"><span class="dc-ok"></span><div><b>${i ? `${i + 1}번째 운동 완료` : '오늘 운동 완료'}</b><small>${new Date(w.finished).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}에 끝냄</small></div>
+      ${i ? '' : `<button class="bwbtn" data-act="bwedit" data-d="${w.date}">${S.bwLog[w.date] != null || S.fatLog[w.date] != null ? `<b>${S.bwLog[w.date] != null ? `${fmt(S.bwLog[w.date])}kg` : `${fmt(S.fatLog[w.date])}%`}</b><small>${S.bwLog[w.date] == null ? '체지방' : S.fatLog[w.date] != null ? `체지방 ${fmt(S.fatLog[w.date])}%` : '체중'}</small>` : '<span>＋ 체중 기록</span>'}</button>`}</div>
     <div class="stats dstats">${dur ? `<div><b>${dur}</b><small>운동 시간</small></div>` : ''}<div><b>${w.entries.length}</b><small>종목</small></div><div><b>${n}</b><small>세트</small></div>${vol ? `<div><b>${Math.round(vol).toLocaleString()}</b><small>볼륨 kg</small></div>` : ''}</div>
-    <button class="dtoggle" data-act="donedetail">${ui.doneDetail ? '상세 접기 ▴' : '상세 보기 ▾'}</button>
-    ${ui.doneDetail ? `<div class="ddetail">${rows}${w.note ? `<div class="dnote">${esc(w.note)}</div>` : ''}</div>` : ''}
-    <button class="btn wide ghost" data-act="resume" data-w="${w.id}">이어서 하기 · 수정</button>
+    <button class="dtoggle" data-act="donedetail" data-w="${w.id}">${ui.doneDetail === w.id ? '상세 접기 ▴' : '상세 보기 ▾'}</button>
+    ${ui.doneDetail === w.id ? `<div class="ddetail">${rows}${w.note ? `<div class="dnote">${esc(w.note)}</div>` : ''}</div>` : ''}
+    ${busyNow ? '' : `<button class="btn wide ghost" data-act="resume" data-w="${w.id}">이어서 하기 · 수정</button>`}
   </section>`;
 }
 
@@ -1128,7 +1134,7 @@ const A = {
   startRoutine: d => {
     const r = findR(d.r); if (!r) return;
     if (ui.sheet) closeSheet();
-    const w = todayW() || createW(dstr());
+    const cur = todayW(), w = cur && !cur.finished ? cur : createW(dstr()); // 끝낸 운동에는 섞지 않는다
     r.exIds.forEach(id => exById(id) && addEntry(w, id));
     save(); go('today');
   },
@@ -1304,7 +1310,7 @@ const A = {
     w.entries.forEach(e => e.sets.forEach(s => { const q = !hasVal(s) && partsOf(s)[1]; if (q) { s.w = q.w; s.r = q.r; if (q.rr != null) s.rr = q.rr; s.drops = s.drops.filter(x => x !== q); } }));
     const open = w.entries.reduce((a, e) => a + e.sets.filter(s => hasVal(s) && !s.done).length, 0);
     if (!logged(w)) {
-      if (!await ask('기록된 세트가 없어요. 오늘 운동을 지울까요?')) return;
+      if (!await ask('기록된 세트가 없어요. 지금 시작한 운동을 지울까요?')) return;
       S.workouts.splice(S.workouts.indexOf(w), 1); stopRest(); save(); return go('today');
     }
     if (open && !await ask(`완료(✓)하지 않은 세트가 ${open}개 있어요. 입력한 값 그대로 저장하고 끝낼까요?`)) return;
@@ -1314,7 +1320,7 @@ const A = {
     w.finished = Date.now();
     stopRest(); save(); go('today'); toast('수고했어요! 오늘도 한 줄 ✓');
   },
-  donedetail: () => { ui.doneDetail = !ui.doneDetail; render(); },
+  donedetail: d => { ui.doneDetail = ui.doneDetail === d.w ? null : d.w; render(); },
   resume: d => { const w = findW(d.w); if (!w) return; w.finished = null; save(); render(); },
   wedit: d => {
     closeSheet();

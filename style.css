@@ -334,3 +334,4 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .pirow { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
 .pirow .pi { flex: 1; width: auto; min-width: 0; border-bottom: 0; }
 .pedit { flex: none; height: 44px; padding: 0 4px 0 14px; font-size: 13px; color: var(--ac); }
+.pi.new.top { margin: 12px 0 6px; padding: 13px 0; border: 1.5px dashed var(--line); border-radius: 13px; }

@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.19.1';
+const VERSION = '1.19.2';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -659,21 +659,18 @@ function typeLocked(sh, type) {
 function renderPickList() {
   const sh = ui.sheet;
   const q = sh.q.trim().toLowerCase();
-  const last = lastUsedMap();
   const item = x => `<div class="pirow"><button class="pi${sh.sel.includes(x.id) ? ' on' : ''}" data-act="pickex" data-x="${x.id}"><i>✓</i><span>${esc(x.name)}</span><small>${TYPES[x.type]}</small></button><button class="pedit" data-act="exedit" data-x="${x.id}" aria-label="${esc(x.name)} 수정">수정</button></div>`;
   let h = '';
   const list = S.exercises.filter(x => (!sh.part || x.part === sh.part) && (!q || x.name.toLowerCase().replace(/\s/g, '').includes(q.replace(/\s/g, ''))));
-  if (!q && !sh.part) {
-    const recent = S.exercises.filter(x => last[x.id]).sort((a, b) => (last[b.id] > last[a.id] ? 1 : -1)).slice(0, 6);
-    if (recent.length) h += `<div class="lbl">최근</div>` + recent.map(item).join('');
-  }
+  const addTop = !q && !sh.part; // '전체'에서는 맨 위, 부위·검색에서는 맨 아래
+  if (addTop) h += `<button class="pi new top" data-act="newex">＋ 종목 추가하기</button>`;
   for (const p of PARTS) {
     const xs = list.filter(x => x.part === p);
     if (xs.length) h += `<div class="lbl">${p}</div>` + xs.map(item).join('');
   }
   const exact = S.exercises.some(x => x.name.toLowerCase() === q);
   if (q && !exact) h += `<button class="pi new" data-act="newex">＋ "${esc(sh.q.trim())}" 새 종목으로 만들기</button>`;
-  else h += `<button class="pi new" data-act="newex">＋ 목록에 없는 종목 만들기</button>`;
+  else if (!addTop) h += `<button class="pi new" data-act="newex">＋ 종목 추가하기</button>`;
   $('#plist').innerHTML = h;
   const b = $('#padd');
   b.disabled = !sh.sel.length;

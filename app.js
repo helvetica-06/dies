@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.30.0';
+const VERSION = '1.30.1';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -544,7 +544,7 @@ function monthChart(ym, mws, first, last) {
   const cur = dstr().slice(0, 7), now = ym === cur, pm = addMonth(ym, -1), day = dstr().slice(8);
   const pws = S.workouts.filter(w => w.date.startsWith(pm) && (!now || w.date.slice(8) <= day));
   const a = histOf(mws, ex => ex.part), b = histOf(pws, ex => ex.part), hasPast = Object.keys(b).length > 0;
-  const ps = Object.keys(PCOLOR).concat('유산소', '기타').filter((p, i) => i < 5 || a[p] || b[p]);
+  const ps = Object.keys(PCOLOR).concat('유산소', '기타').filter(p => PCOLOR[p] || a[p] || b[p]);
   const mx = Math.max(1, ...ps.map(p => Math.max(a[p] || 0, b[p] || 0))), H = 180;
   // 점선이 막대 바로 위에 있으면 숫자를 점선 위로 올린다
   const px = v => Math.round((v || 0) / mx * H), labelY = p => { const x = px(a[p]), y = hasPast ? px(b[p]) : 0; return (y > x && y < x + 22 ? y + 2 : x) + 3; };

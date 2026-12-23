@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.20.1';
+const VERSION = '1.21.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -375,6 +375,7 @@ function entryHTML(w, e, idx) {
         <button data-act="emove" data-d="1" ${ids} ${idx === w.entries.length - 1 ? 'disabled' : ''} aria-label="아래로">↓</button>
         <button data-act="edel" ${ids} aria-label="종목 삭제">✕</button>
       </div></div>
+    ${ex.note ? `<div class="exnote">${esc(ex.note)}</div>` : ''}
     ${prevLine}
     ${usesBw(ex) ? bwNote(ex, w) : ''}
     <div class="set head"><span>세트</span><span>${h1}</span><span>${h2}</span><span>완료</span></div>
@@ -650,6 +651,7 @@ function renderSheet() {
       <div class="lbl">부위</div><div class="chips">${PARTS.map(p => `<button class="chip${sh.part === p ? ' on' : ''}" data-act="nxpart" data-v="${p}">${p}</button>`).join('')}</div>
       <div class="lbl">기록 방식</div><div class="chips">${Object.entries(TYPES).map(([k, l]) => `<button class="chip${sh.etype === k ? ' on' : ''}" data-act="nxtype" data-v="${k}" ${typeLocked(sh, k) ? 'disabled' : ''}>${l}</button>`).join('')}</div>
       ${sh.exId && hasRecord(sh.exId) ? `<p class="hint">지난 기록의 숫자는 그대로 있고, 새 기록 방식으로 다시 계산돼요. 이미 기록이 있어서 ${exById(sh.exId).type === 'cardio' ? '유산소를 다른 방식으로는' : '유산소로는'} 바꿀 수 없어요.</p>` : ''}
+      <div class="lbl">메모</div><textarea class="memo exmemo" id="nxnote" rows="3" placeholder="예: 의자 4칸, 팔꿈치 모으기">${esc(sh.note || '')}</textarea>
       <div class="sh-foot"><button class="btn wide" data-act="newexsave">${sh.exId ? '저장' : '만들기'}</button>${sh.exId ? '<button class="lnk red exdel" data-act="exdelete">종목 삭제</button>' : ''}</div>`;
   } else if (sh.type === 'bw') {
     const now = S.bwLog[sh.d], last = lastBw();
@@ -761,20 +763,20 @@ const A = {
   exedit: d => {
     const x = exById(d.x), back = ui.sheet; if (!x) return;
     back.y = $('#plist').scrollTop;
-    openSheet({ type: 'newex', exId: x.id, name: x.name, part: x.part, etype: x.type, back });
+    openSheet({ type: 'newex', exId: x.id, name: x.name, part: x.part, etype: x.type, note: x.note || '', back });
   },
   newexback: () => backToPick(ui.sheet.back),
   nxpart: d => { ui.sheet.part = d.v; if (d.v === '유산소' && !ui.sheet.exId) ui.sheet.etype = 'cardio'; renderSheet(); },
   nxtype: d => { ui.sheet.etype = d.v; renderSheet(); },
   newexsave: () => {
     const sh = ui.sheet;
-    const name = (sh.name || '').trim();
+    const name = (sh.name || '').trim(), note = (sh.note || '').trim();
     if (!name) return toast('종목 이름을 적어주세요');
     if (!sh.part) return toast('부위를 골라주세요');
     // 기록을 남기고 삭제했던 종목을 다시 만들면 예전 기록째로 되살린다
     const gone = !sh.exId && S.exercises.find(x => x.hidden && nameKey(x.name) === nameKey(name));
     if (gone) {
-      delete gone.hidden; save();
+      delete gone.hidden; if (note) gone.note = note; save();
       const back = sh.back; back.sel.push(gone.id); back.q = ''; back.part = null;
       openSheet(back); return toast('삭제했던 종목을 지난 기록과 함께 되살렸어요');
     }
@@ -782,11 +784,11 @@ const A = {
     if (sh.exId) {
       const x = exById(sh.exId);
       if (nameKey(x.name) !== nameKey(name)) (S.seedSkip ||= []).push(nameKey(x.name));
-      x.name = name; x.part = sh.part; x.type = sh.etype;
+      x.name = name; x.part = sh.part; x.type = sh.etype; x.note = note;
       save(); render(); backToPick(sh.back); toast('종목을 수정했어요');
       return;
     }
-    const ex = { id: uid(), name, part: sh.part, type: sh.etype, custom: true };
+    const ex = { id: uid(), name, part: sh.part, type: sh.etype, note, custom: true };
     S.exercises.push(ex); save(); toast('종목을 만들었어요');
     const back = sh.back; back.sel.push(ex.id); back.q = ''; back.part = null;
     openSheet(back);
@@ -928,6 +930,7 @@ function onInput(ev) {
   const t = ev.target, d = t.dataset;
   if (t.id === 'pq') { ui.sheet.q = t.value; renderPickList(); return; }
   if (t.id === 'nxname') { ui.sheet.name = t.value; return; }
+  if (t.id === 'nxnote') { ui.sheet.note = t.value; return; }
   if (d.f) {
     const { w, s } = ctx(d); if (!s) return;
     s[d.f] = d.f === 'note' ? t.value : num(t.value);

@@ -346,3 +346,6 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .bwrow.big { justify-content: center; padding: 8px 0; }
 .bwrow.big .in { width: 150px; height: 56px; font-size: 24px; }
 .ptab { margin-bottom: 12px; }
+/* 종목 메모 */
+.exnote { margin: 8px 2px 0; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sheet .exmemo { background: var(--card2); }

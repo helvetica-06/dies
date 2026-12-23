@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.29.0';
+const VERSION = '1.29.1';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -482,22 +482,26 @@ function volBy(ws, key) {
   return o;
 }
 const volByPart = ws => volBy(ws, ex => ex.part);
-/** 운동한 횟수: 하루 운동에서 세트를 몇 개 했든 1회. 볼륨이 없는 맨몸·유산소도 센다 */
-function cntBy(ws, key) {
+/** 횟수: 세트에서 든 횟수를 모두 더한다. 드롭과 좌우도 볼륨처럼 전부 포함하고, 유산소는 횟수가 없어 빠진다 */
+function repsBy(ws, key) {
   const o = {};
-  for (const w of ws) for (const k of new Set(w.entries.filter(e => exById(e.exId) && e.sets.some(hasVal)).map(e => key(exById(e.exId))))) o[k] = (o[k] || 0) + 1;
+  for (const w of ws) for (const e of w.entries) {
+    const ex = exById(e.exId); if (!ex || ex.type === 'cardio') continue;
+    const n = e.sets.filter(hasVal).flatMap(loadsOf).reduce((a, s) => a + (s.r || 0), 0);
+    if (n) o[key(ex)] = (o[key(ex)] || 0) + n;
+  }
   return o;
 }
 const isCnt = () => ui.histVal === 'cnt';
-const histOf = (ws, key) => (isCnt() ? cntBy : volBy)(ws, key);
-const valText = v => (isCnt() ? `${v || 0}회` : kgText(v));
+const histOf = (ws, key) => (isCnt() ? repsBy : volBy)(ws, key);
+const valText = v => (isCnt() ? `${(v || 0).toLocaleString()}회` : kgText(v));
 const kgText = v => `${Math.round(v || 0).toLocaleString()}kg`;
 const diffText = (a, b, vs) => { const d = Math.round((a || 0) - (b || 0)); return d ? `${vs}보다 ${d < 0 ? '−' : '+'}${valText(Math.abs(d))}` : `${vs}과 같아요`; };
 /** 종목별: 볼륨이나 횟수가 큰 순서로 가로 막대. 처음에는 7개만 보여준다 */
 function exBars(mws, pws, hasPast, vs) {
   const a = histOf(mws, ex => ex.id), b = histOf(pws, ex => ex.id), vol = volBy(mws, ex => ex.id), top = 7;
   const all = Object.keys(a).sort((x, y) => a[y] - a[x] || (vol[y] || 0) - (vol[x] || 0));
-  if (!all.length) return `<div class="empty sm">이 달에는 ${isCnt() ? '운동' : '볼륨'} 기록이 없어요</div>`;
+  if (!all.length) return `<div class="empty sm">이 달에는 ${isCnt() ? '횟수' : '볼륨'} 기록이 없어요</div>`;
   let ids = ui.histMore ? all : all.slice(0, top);
   if (ui.histEx && a[ui.histEx] && !ids.includes(ui.histEx)) ids = [...ids, ui.histEx];
   const mx = Math.max(...ids.map(id => Math.max(a[id], b[id] || 0)));
@@ -515,7 +519,7 @@ function monthChart(ym, mws, first, last) {
   const mx = Math.max(1, ...ps.map(p => Math.max(a[p] || 0, b[p] || 0))), H = 180;
   // 점선이 막대 바로 위에 있으면 숫자를 점선 위로 올린다
   const px = v => Math.round((v || 0) / mx * H), labelY = p => { const x = px(a[p]), y = hasPast ? px(b[p]) : 0; return (y > x && y < x + 22 ? y + 2 : x) + 3; };
-  const ton = v => (v ? isCnt() ? `${v}회` : (v < 1000 ? `${Math.round(v)}kg` : `${(v / 1000).toFixed(1)}t`) : '-');
+  const ton = v => (v ? isCnt() ? valText(v) : (v < 1000 ? `${Math.round(v)}kg` : `${(v / 1000).toFixed(1)}t`) : '-');
   // 며칠 전은 이번 달을 볼 때만. 볼륨이 없는 맨몸 운동도 한 것으로 센다
   const lastDay = {};
   if (now) for (const w of S.workouts) if (w.date <= dstr()) for (const p of partsIn(w)) if (!lastDay[p] || lastDay[p] < w.date) lastDay[p] = w.date;

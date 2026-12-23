@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.35.0';
+const VERSION = '1.36.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -160,7 +160,10 @@ const pastVal = (p, f) => (!p ? null : f === 'rr' ? p.rr ?? p.r : p[f]);
 /** 계산용: 드롭과 좌우를 모두 풀어 (무게, 횟수) 목록으로 만든다 */
 const loadsOf = s => partsOf(s).flatMap(q => (q.rr != null ? [q, { ...q, r: q.rr }] : [q]));
 /** 지난번 세트 p에 있던 드롭 줄을 빈칸으로 만들어 둔다(숫자는 흐리게 보인다) */
-const blankDrops = (s, p) => { const n = p ? partsOf(p).length - 1 : 0; if (n) s.drops = Array.from({ length: n }, () => ({ id: uid(), w: null, r: null })); return s; };
+const blankDrops = (s, p) => { const n = p ? partsOf(p).length - 1 : 0; if (n) s.drops = Array.from({ length: n }, () => ({ id: uid(), w: null, r: null })); if (n && p.pump) s.pump = true; return s; };
+/** 펌핑 세트: 사이드 레터럴 레이즈 전용. 쉬지 않고 무게를 올렸다 내리며 20회씩, 모두 180회. 저장은 드롭세트와 같고 s.pump로 이름만 구분한다 */
+const PUMP_KG = [1, 2, 3, 4, 5, 4, 3, 2, 1], PUMP_REPS = 20;
+const canPump = ex => ['사이드레터럴레이즈', '덤벨사이드레터럴레이즈'].includes(nameKey(ex.name));
 const todayWs = () => { const t = dstr(); return S.workouts.filter(w => w.date === t).sort((a, b) => a.created - b.created); };
 /** 오늘 운동. 하루에 여러 번 할 수 있어서, 하고 있는 운동이 있으면 그것을, 없으면 마지막 운동을 고른다 */
 const todayW = () => { const ws = todayWs(); return ws.filter(w => !w.finished).pop() || ws.pop(); };
@@ -254,7 +257,12 @@ function volOf(ex, s, w) {
   return loadsOf(s).reduce((a, q) => { const x = effSet(ex, q, w); return a + (x.w || 0) * (x.r || 0); }, 0);
 }
 function setText(type, s) {
-  return partsOf(s).map(q => partText(type, q)).join(' → ') + (s.rpe != null ? ` @${fmt(s.rpe)}` : '');
+  const ps = partsOf(s);
+  if (s.pump && ps.length > 1) {
+    const same = ps.every(q => q.r === ps[0].r), sum = ps.reduce((a, q) => a + (q.r || 0), 0);
+    return `펌핑 세트 ${same ? `${ps.map(q => fmt(q.w) || 0).join('·')}kg × ${ps[0].r || 0}회` : ps.map(q => partText(type, q)).join(' → ')} (총 ${sum}회)${s.rpe != null ? ` @${fmt(s.rpe)}` : ''}`;
+  }
+  return ps.map(q => partText(type, q)).join(' → ') + (s.rpe != null ? ` @${fmt(s.rpe)}` : '');
 }
 function partText(type, s) {
   if (type === 'cardio') return [s.t != null ? `${fmt(s.t)}분` : '', s.d != null ? `${fmt(s.d)}km` : ''].filter(Boolean).join(' · ');
@@ -527,7 +535,7 @@ function rowHTML(w, e, ex, s, i, p) {
   const open = ui.open.has(s.id);
   const tag = s.rpe != null || s.note ? `<em>${s.rpe != null ? '@' + fmt(s.rpe) : ''}${s.note ? '✎' : ''}</em>` : '';
   const fs = fieldsOf(ex), heads = headOf(ex), uni = isUni(ex) ? ' uni' : '';
-  let h = `<div class="set${uni}${s.done ? ' done' : ''}">
+  let h = `${s.pump ? '<div class="pumph">펌핑 세트</div>' : ''}<div class="set${uni}${s.done ? ' done' : ''}">
     <button class="sn${open ? ' on' : ''}" data-act="setmenu" ${ids} aria-label="세트 ${i + 1} 메뉴">${i + 1}${tag}</button>
     ${fs.map(inp).join('')}
     <button class="chk" data-act="done" ${ids} aria-label="세트 완료">✓</button></div>`;
@@ -540,7 +548,7 @@ function rowHTML(w, e, ex, s, i, p) {
     h += `<div class="setx">
       <div class="rpe"><span>RPE</span>${[6, 7, 8, 9, 10].map(v => `<button class="chip${s.rpe === v ? ' on' : ''}" data-act="rpe" data-v="${v}" ${ids}>${v}</button>`).join('')}</div>
       <input class="in note" ${ids} data-f="note" placeholder="세트 메모" value="${esc(s.note)}">
-      <div class="setb">${ex.type === 'cardio' ? '' : `<button class="lnk" data-act="dropadd" ${ids}>＋ 드롭세트</button><button class="lnk" data-act="dropadd" data-n="2" ${ids}>＋ 드롭세트 ×2</button>`}<button class="lnk red" data-act="delset" ${ids}>이 세트 삭제</button></div></div>`;
+      <div class="setb">${ex.type === 'cardio' ? '' : `<button class="lnk" data-act="dropadd" ${ids}>＋ 드롭세트</button>${canPump(ex) ? `<button class="lnk" data-act="pumpadd" ${ids}>＋ 펌핑 세트</button>` : `<button class="lnk" data-act="dropadd" data-n="2" ${ids}>＋ 드롭세트 ×2</button>`}`}<button class="lnk red" data-act="delset" ${ids}>이 세트 삭제</button></div></div>`;
   }
   return h;
 }
@@ -1270,7 +1278,15 @@ const A = {
     (s.drops ||= []).push(...qs); ui.open.delete(s.id); save(); render();
     const i = document.querySelector(`input[data-g="${q.id}"]`); focusIn(i);
   },
-  dropdel: d => { const { s } = ctx(d); s.drops = s.drops.filter(q => q.id !== d.g); if (!s.drops.length) delete s.drops; save(); render(); },
+  dropdel: d => { const { s } = ctx(d); s.drops = s.drops.filter(q => q.id !== d.g); if (!s.drops.length) { delete s.drops; delete s.pump; } save(); render(); },
+  pumpadd: d => {
+    const { e, s } = ctx(d); let t = s;
+    // 이미 적은 세트는 덮어쓰지 않고 바로 아래에 새로 만든다
+    if (s.done || partsOf(s).some(hasVal)) { t = newSet(); e.sets.splice(e.sets.indexOf(s) + 1, 0, t); }
+    t.w = PUMP_KG[0]; t.r = PUMP_REPS; t.pump = true;
+    t.drops = PUMP_KG.slice(1).map(w => ({ id: uid(), w, r: PUMP_REPS }));
+    ui.open.delete(s.id); save(); render(); toast(`펌핑 세트 ${PUMP_KG.length * PUMP_REPS}회를 넣었어요`);
+  },
   exnote: d => openSheet({ type: 'exnote', id: d.x }),
   delset: d => { const { e, s } = ctx(d); e.sets.splice(e.sets.indexOf(s), 1); ui.open.delete(s.id); save(); render(); },
   emove: d => { const { w, e } = ctx(d); const i = w.entries.indexOf(e), j = i + Number(d.d); if (j < 0 || j >= w.entries.length) return; [w.entries[i], w.entries[j]] = [w.entries[j], w.entries[i]]; save(); render(); },

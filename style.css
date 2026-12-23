@@ -466,3 +466,5 @@ html:has(body.locked) { background: var(--card); }
 .in.padon { border-color: var(--ac); }
 .in.padon.fresh { background: rgba(198, 242, 78, .28); }
 [data-pad] { cursor: pointer; -webkit-user-select: none; user-select: none; }
+/* 펌핑 세트 이름 */
+.pumph { margin: 10px 2px 2px; color: var(--ac); font-size: 13px; font-weight: 700; }

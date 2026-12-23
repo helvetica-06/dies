@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.25.1';
+const VERSION = '1.26.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -92,9 +92,17 @@ function save() {
 const exById = id => S.exercises.find(x => x.id === id);
 const findW = id => S.workouts.find(w => w.id === id);
 const findR = id => S.routines.find(r => r.id === id);
-const hasVal = s => s.w != null || s.r != null || s.t != null || s.d != null;
+const hasVal = s => s.w != null || s.r != null || s.rr != null || s.t != null || s.d != null;
 /** 드롭세트는 s.drops = [{ id, w, r }]. 한 세트를 무게별로 나눈 목록(드롭이 없으면 세트 하나) */
 const partsOf = s => [s, ...(s.drops || []).filter(hasVal)];
+/** 한쪽씩 하는 종목(원암·원 레그)은 횟수를 좌우로 나눠 적는다. s.r = 왼쪽, s.rr = 오른쪽. 나누기 전 기록에는 rr이 없다 */
+const isUni = ex => ex.type !== 'cardio' && /원암|원레그|싱글암|싱글레그|(one|single)-?(arm|leg)/.test(nameKey(ex.name));
+const fieldsOf = ex => (isUni(ex) ? ['w', 'r', 'rr'] : FIELDS[ex.type]);
+const headOf = ex => (isUni(ex) ? [HEAD[ex.type][0], '좌 횟수', '우 횟수'] : HEAD[ex.type]);
+/** 지난번 값. 좌우를 나누기 전 기록이면 오른쪽도 그때 횟수로 본다 */
+const pastVal = (p, f) => (!p ? null : f === 'rr' ? p.rr ?? p.r : p[f]);
+/** 계산용: 드롭과 좌우를 모두 풀어 (무게, 횟수) 목록으로 만든다 */
+const loadsOf = s => partsOf(s).flatMap(q => (q.rr != null ? [q, { ...q, r: q.rr }] : [q]));
 /** 지난번 세트 p에 있던 드롭 줄을 빈칸으로 만들어 둔다(숫자는 흐리게 보인다) */
 const blankDrops = (s, p) => { const n = p ? partsOf(p).length - 1 : 0; if (n) s.drops = Array.from({ length: n }, () => ({ id: uid(), w: null, r: null })); return s; };
 const todayW = () => { const t = dstr(); return S.workouts.filter(w => w.date === t).sort((a, b) => a.created - b.created).pop(); };
@@ -103,7 +111,7 @@ function byDateDesc(a, b) { return a.date === b.date ? b.created - a.created : a
 function byDateAsc(a, b) { return -byDateDesc(a, b); }
 
 function newSet(from) {
-  return { id: uid(), w: from ? from.w : null, r: from ? from.r : null, t: from ? from.t : null, d: from ? from.d : null, rpe: null, note: '', done: false };
+  return { id: uid(), w: from ? from.w : null, r: from ? from.r : null, t: from ? from.t : null, d: from ? from.d : null, ...(from && from.rr != null && { rr: from.rr }), rpe: null, note: '', done: false };
 }
 function createW(date) {
   const w = { id: uid(), date, created: Date.now(), note: '', entries: [] };
@@ -185,18 +193,16 @@ function effSet(ex, s, w) {
 }
 function volOf(ex, s, w) {
   if (ex.type !== 'weight' && !usesBw(ex)) return 0;
-  return partsOf(s).reduce((a, q) => { const x = effSet(ex, q, w); return a + (x.w || 0) * (x.r || 0); }, 0);
+  return loadsOf(s).reduce((a, q) => { const x = effSet(ex, q, w); return a + (x.w || 0) * (x.r || 0); }, 0);
 }
 function setText(type, s) {
   return partsOf(s).map(q => partText(type, q)).join(' → ') + (s.rpe != null ? ` @${fmt(s.rpe)}` : '');
 }
 function partText(type, s) {
-  let t;
-  if (type === 'cardio') t = [s.t != null ? `${fmt(s.t)}분` : '', s.d != null ? `${fmt(s.d)}km` : ''].filter(Boolean).join(' · ');
-  else if (type === 'bodyweight') t = s.w ? `+${fmt(s.w)}kg×${fmt(s.r) || 0}` : `${fmt(s.r) || 0}회`;
-  else if (type === 'assist') t = `보조 ${fmt(s.w) || 0}kg×${fmt(s.r) || 0}`;
-  else t = `${fmt(s.w) || 0}kg×${fmt(s.r) || 0}`;
-  return t;
+  if (type === 'cardio') return [s.t != null ? `${fmt(s.t)}분` : '', s.d != null ? `${fmt(s.d)}km` : ''].filter(Boolean).join(' · ');
+  const r = s.rr != null ? `(좌${fmt(s.r) || 0}·우${fmt(s.rr) || 0})` : `${fmt(s.r) || 0}`;
+  if (type === 'bodyweight') return s.w ? `+${fmt(s.w)}kg×${r}` : `${r}회`;
+  return `${type === 'assist' ? '보조 ' : ''}${fmt(s.w) || 0}kg×${r}`;
 }
 function sumText(w) {
   let n = 0, vol = 0, mins = 0;
@@ -340,11 +346,11 @@ function prsOf(w) {
   for (const e of w.entries) {
     const ex = exById(e.exId); if (!ex || ex.type === 'cardio') continue;
     const score = (s, sw) => { if (ex.type === 'bodyweight') return s.r || 0; const x = effSet(ex, s, sw); return e1rm(x.w, x.r); };
-    const now = Math.max(0, ...e.sets.filter(hasVal).flatMap(partsOf).map(s => score(s, w)));
+    const now = Math.max(0, ...e.sets.filter(hasVal).flatMap(loadsOf).map(s => score(s, w)));
     let before = 0;
     for (const o of S.workouts) {
       if (o === w || byDateDesc(o, w) < 0) continue; // 이후 기록은 제외
-      for (const oe of o.entries) if (oe.exId === e.exId) before = Math.max(before, ...oe.sets.filter(hasVal).flatMap(partsOf).map(s => score(s, o)));
+      for (const oe of o.entries) if (oe.exId === e.exId) before = Math.max(before, ...oe.sets.filter(hasVal).flatMap(loadsOf).map(s => score(s, o)));
     }
     if (before > 0 && now > before) out.add(e.exId);
   }
@@ -394,7 +400,6 @@ function entryHTML(w, e, idx) {
   const prevLine = prev
     ? `<div class="prev"><span>지난번 ${short(prev.w.date)}</span> ${ps.length}세트</div>`
     : `<div class="prev first">첫 기록이에요</div>`;
-  const [h1, h2] = HEAD[ex.type];
   const rows = e.sets.map((s, i) => rowHTML(w, e, ex, s, i, ps[i] || ps[ps.length - 1])).join('');
   const ids = `data-w="${w.id}" data-e="${e.id}"`;
   return `<section class="card entry">
@@ -406,7 +411,7 @@ function entryHTML(w, e, idx) {
       </div></div>
     <div class="prow">${prevLine}${exById(e.exId) ? `<button class="memob${(ex.note || '').trim() ? ' on' : ''}" data-act="exnote" data-x="${ex.id}" aria-label="${esc(ex.name)} 메모">메모</button>` : ''}</div>
     ${usesBw(ex) ? bwNote(ex, w) : ''}
-    <div class="set head"><span>세트</span><span>${h1}</span><span>${h2}</span><span>완료</span></div>
+    <div class="set head${isUni(ex) ? ' uni' : ''}"><span>세트</span>${headOf(ex).map(x => `<span>${x}</span>`).join('')}<span>완료</span></div>
     ${rows}
     <button class="lnk addset" data-act="addset" ${ids}>＋ 세트 추가</button>
   </section>`;
@@ -420,19 +425,19 @@ function bwNote(ex, w) {
 }
 function rowHTML(w, e, ex, s, i, p) {
   const ids = `data-w="${w.id}" data-e="${e.id}" data-s="${s.id}"`;
-  const ph = f => (p && p[f] != null ? fmt(p[f]) : ex.type === 'bodyweight' && f === 'w' ? '-' : '');
-  const inp = f => `<input class="in" ${ids} data-f="${f}" inputmode="${f === 'r' ? 'numeric' : 'decimal'}" enterkeyhint="done" autocomplete="off" value="${fmt(s[f])}" placeholder="${ph(f)}">`;
+  const ph = f => (pastVal(p, f) != null ? fmt(pastVal(p, f)) : ex.type === 'bodyweight' && f === 'w' ? '-' : '');
+  const inp = f => `<input class="in" ${ids} data-f="${f}" inputmode="${f === 'r' || f === 'rr' ? 'numeric' : 'decimal'}" enterkeyhint="done" autocomplete="off" value="${fmt(s[f])}" placeholder="${ph(f)}" aria-label="세트 ${i + 1} ${heads[fs.indexOf(f)]}">`;
   const open = ui.open.has(s.id);
   const tag = s.rpe != null || s.note ? `<em>${s.rpe != null ? '@' + fmt(s.rpe) : ''}${s.note ? '✎' : ''}</em>` : '';
-  const [f1, f2] = FIELDS[ex.type], [h1, h2] = HEAD[ex.type];
-  let h = `<div class="set${s.done ? ' done' : ''}">
+  const fs = fieldsOf(ex), heads = headOf(ex), uni = isUni(ex) ? ' uni' : '';
+  let h = `<div class="set${uni}${s.done ? ' done' : ''}">
     <button class="sn${open ? ' on' : ''}" data-act="setmenu" ${ids} aria-label="세트 ${i + 1} 메뉴">${i + 1}${tag}</button>
-    ${inp(f1)}${inp(f2)}
+    ${fs.map(inp).join('')}
     <button class="chk" data-act="done" ${ids} aria-label="세트 완료">✓</button></div>`;
   (s.drops || []).forEach((q, j) => {
     const pq = p && partsOf(p)[j + 1], g = `${ids} data-g="${q.id}"`;
-    const di = (f, l) => `<input class="in" ${g} data-f="${f}" inputmode="${f === 'r' ? 'numeric' : 'decimal'}" enterkeyhint="done" autocomplete="off" value="${fmt(q[f])}" placeholder="${pq && pq[f] != null ? fmt(pq[f]) : ''}" aria-label="드롭 ${j + 1} ${l}">`;
-    h += `<div class="set drop${s.done ? ' done' : ''}"><span class="arr" aria-hidden="true">↳</span>${di(f1, h1)}${di(f2, h2)}<button class="dropx" data-act="dropdel" ${g} aria-label="드롭 ${j + 1} 지우기">✕</button></div>`;
+    const di = (f, k) => `<input class="in" ${g} data-f="${f}" inputmode="${f === 'r' || f === 'rr' ? 'numeric' : 'decimal'}" enterkeyhint="done" autocomplete="off" value="${fmt(q[f])}" placeholder="${pastVal(pq, f) != null ? fmt(pastVal(pq, f)) : ''}" aria-label="드롭 ${j + 1} ${heads[k]}">`;
+    h += `<div class="set drop${uni}${s.done ? ' done' : ''}"><span class="arr" aria-hidden="true">↳</span>${fs.map(di).join('')}<button class="dropx" data-act="dropdel" ${g} aria-label="드롭 ${j + 1} 지우기">✕</button></div>`;
   });
   if (open) {
     h += `<div class="setx">
@@ -503,7 +508,7 @@ const METRICS = {
   cardio: [['d', '거리', 'km'], ['t', '시간', '분']],
 };
 function metricOf(key, sets, ex, w) {
-  const v = sets.filter(hasVal).flatMap(partsOf).map(s => (ex ? effSet(ex, s, w) : s));
+  const v = sets.filter(hasVal).flatMap(loadsOf).map(s => (ex ? effSet(ex, s, w) : s));
   const mx = a => (a.length ? Math.max(...a) : 0);
   switch (key) {
     case '1rm': return mx(v.map(s => e1rm(s.w, s.r)));
@@ -638,7 +643,7 @@ function viewProgress() {
   if (usesBw(ex)) h += bwNote(ex, null);
 
   // 개인 기록
-  const all = sessions.flatMap(({ w, e }) => e.sets.filter(hasVal).flatMap(partsOf).map(s => ({ s: effSet(ex, s, w), date: w.date })));
+  const all = sessions.flatMap(({ w, e }) => e.sets.filter(hasVal).flatMap(loadsOf).map(s => ({ s: effSet(ex, s, w), date: w.date })));
   let pr = '';
   if (ex.type === 'weight' || (ex.type === 'assist' && all.some(x => x.s.w != null))) {
     const top = all.reduce((b, x) => (!b || (x.s.w || 0) > (b.s.w || 0) || ((x.s.w || 0) === (b.s.w || 0) && (x.s.r || 0) > (b.s.r || 0)) ? x : b), null);
@@ -969,12 +974,18 @@ const A = {
       const ps = prev ? prev.e.sets.filter(hasVal) : [];
       const idx = e.sets.indexOf(s);
       const p = ps[idx] || ps[ps.length - 1];
-      if (p) for (const f of FIELDS[ex.type]) if (s[f] == null && p[f] != null) s[f] = p[f];
+      for (const f of fieldsOf(ex)) if (s[f] == null && pastVal(p, f) != null) s[f] = pastVal(p, f);
       if (!hasVal(s)) { const inp = document.querySelector(`input[data-s="${s.id}"]`); inp && inp.focus(); return toast('값을 먼저 입력하세요'); }
       for (const [j, q] of (s.drops || []).entries()) {
         const pq = p && partsOf(p)[j + 1];
-        if (pq) for (const f of ['w', 'r']) if (q[f] == null && pq[f] != null) q[f] = pq[f];
+        for (const f of fieldsOf(ex)) if (q[f] == null && pastVal(pq, f) != null) q[f] = pastVal(pq, f);
         if (!hasVal(q)) { save(); const i = document.querySelector(`input[data-g="${q.id}"]`); i && i.focus(); return toast('드롭 무게와 횟수를 적거나 ✕로 지워주세요'); }
+      }
+      if (isUni(ex)) for (const q of [s, ...(s.drops || [])]) {
+        const f = q.r == null ? 'r' : q.rr == null ? 'rr' : null; if (!f) continue;
+        save(); render();
+        const i = document.querySelector(`input[data-s="${s.id}"]${q === s ? ':not([data-g])' : `[data-g="${q.id}"]`}[data-f="${f}"]`); i && i.focus({ preventScroll: true });
+        return toast(`${f === 'r' ? '왼쪽' : '오른쪽'} 횟수도 적어주세요. 안 했으면 0`);
       }
       s.done = true;
       if (ex.type !== 'cardio' && S.settings.rest) startRest(S.settings.rest);
@@ -1052,7 +1063,7 @@ const A = {
   finish: async d => {
     const w = findW(d.w); if (!w) return;
     // 첫 무게는 비우고 드롭만 적은 세트는 드롭을 첫 무게로 올린다
-    w.entries.forEach(e => e.sets.forEach(s => { const q = !hasVal(s) && partsOf(s)[1]; if (q) { s.w = q.w; s.r = q.r; s.drops = s.drops.filter(x => x !== q); } }));
+    w.entries.forEach(e => e.sets.forEach(s => { const q = !hasVal(s) && partsOf(s)[1]; if (q) { s.w = q.w; s.r = q.r; if (q.rr != null) s.rr = q.rr; s.drops = s.drops.filter(x => x !== q); } }));
     const open = w.entries.reduce((a, e) => a + e.sets.filter(s => hasVal(s) && !s.done).length, 0);
     if (!logged(w)) {
       if (!await ask('기록된 세트가 없어요. 오늘 운동을 지울까요?')) return;

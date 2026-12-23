@@ -386,3 +386,5 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .phead { margin: 24px 4px 2px; font-size: 18px; font-weight: 700; }
 .ehead { margin: 14px 4px 0; font-size: 13px; font-weight: 600; color: var(--ac); }
 #sheet.still, #sheet.still * { animation: none; }
+/* 한쪽씩 하는 종목: kg · 좌 횟수 · 우 횟수 */
+.set.uni { grid-template-columns: 44px 1fr 1fr 1fr 48px; gap: 6px; }

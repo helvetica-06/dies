@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.23.0';
+const VERSION = '1.23.1';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -313,7 +313,7 @@ function viewToday() {
   } else if (w.finished) {
     h += doneCard(w);
   } else {
-    h += `<div class="wbar"><span class="el"><i></i><b id="elapsed" data-t="${w.created}">${elapsedText(w.created)}</b></span><span class="sum" id="sum-${w.id}">${sumText(w)}</span><button class="memob${w.note ? ' on' : ''}" data-act="wnote" data-w="${w.id}">메모</button></div>` + editorHTML(w)
+    h += `<div class="wbar"><span class="el"><i></i><b id="elapsed" data-t="${w.created}">${elapsedText(w.created)}</b></span><span class="sum" id="sum-${w.id}">${sumText(w)}</span></div>` + editorHTML(w)
       + `<button class="btn wide finish" data-act="finish" data-w="${w.id}">운동 끝내기</button>`;
   }
   return h;
@@ -394,8 +394,7 @@ function entryHTML(w, e, idx) {
         <button data-act="emove" data-d="1" ${ids} ${idx === w.entries.length - 1 ? 'disabled' : ''} aria-label="아래로">↓</button>
         <button data-act="edel" ${ids} aria-label="종목 삭제">✕</button>
       </div></div>
-    ${ex.note ? `<div class="exnote">${esc(ex.note)}</div>` : ''}
-    ${prevLine}
+    <div class="prow">${prevLine}${exById(e.exId) ? `<button class="memob${(ex.note || '').trim() ? ' on' : ''}" data-act="exnote" data-x="${ex.id}" aria-label="${esc(ex.name)} 메모">메모</button>` : ''}</div>
     ${usesBw(ex) ? bwNote(ex, w) : ''}
     <div class="set head"><span>세트</span><span>${h1}</span><span>${h2}</span><span>완료</span></div>
     ${rows}
@@ -726,9 +725,9 @@ const isStandalone = () => window.navigator.standalone === true || matchMedia('(
 /* ---------- sheet ---------- */
 function openSheet(sh) { ui.sheet = sh; renderSheet(); }
 function closeSheet() {
-  const memo = ui.sheet && ui.sheet.type === 'wnote';
+  const memo = ui.sheet && ui.sheet.type === 'exnote';
   ui.sheet = null; renderSheet();
-  if (memo) render(); // 창에서 고친 메모를 화면 아래 메모 칸에도 반영
+  if (memo) render(); // 메모가 있으면 버튼이 초록색으로 바뀐다
   tryUpdateReload();
 }
 function renderSheet() {
@@ -758,10 +757,11 @@ function renderSheet() {
     inner = `<div class="sh-head"><b>${sh.d === dstr() ? '오늘 몸 기록' : `${dlabel(sh.d)} 몸 기록`}</b><button class="lnk" data-act="sheetclose">닫기</button></div>
       <div class="bfs">${f('bw')}${f('fat')}</div><p class="hint">둘 중 하나만 적어도 돼요.</p>
       <div class="sh-foot"><button class="btn wide" data-act="bwsave">저장</button>${has ? '<button class="lnk red exdel" data-act="bwdel">이 날 기록 지우기</button>' : ''}</div>`;
-  } else if (sh.type === 'wnote') {
-    inner = `<div class="sh-head"><b>운동 메모</b><button class="lnk" data-act="sheetclose">닫기</button></div>
-      <textarea class="memo exmemo" data-wnote="${sh.id}" rows="6" placeholder="컨디션, 느낀 점, 다음에 바꿀 것…">${esc(findW(sh.id).note)}</textarea>
-      <p class="hint">적는 대로 저장돼요.</p>`;
+  } else if (sh.type === 'exnote') {
+    const x = exById(sh.id);
+    inner = `<div class="sh-head"><b>${esc(x.name)} 메모</b><button class="lnk" data-act="sheetclose">닫기</button></div>
+      <textarea class="memo exmemo" data-exnote="${x.id}" rows="6" placeholder="예: 의자 4칸, 등받이 30도, 팔꿈치 모으기">${esc(x.note || '')}</textarea>
+      <p class="hint">적는 대로 저장되고, 이 종목을 할 때마다 볼 수 있어요.</p>`;
   } else if (sh.type === 'goal') {
     const i = goalInfo(sh.k, sh.x, sh.m);
     inner = `<div class="sh-head"><b>${esc(i.label)} 목표</b><button class="lnk" data-act="sheetclose">닫기</button></div>
@@ -944,7 +944,7 @@ const A = {
     const i = document.querySelector(`input[data-g="${q.id}"]`); if (i) i.focus({ preventScroll: true });
   },
   dropdel: d => { const { s } = ctx(d); s.drops = s.drops.filter(q => q.id !== d.g); if (!s.drops.length) delete s.drops; save(); render(); },
-  wnote: d => openSheet({ type: 'wnote', id: d.w }),
+  exnote: d => openSheet({ type: 'exnote', id: d.x }),
   delset: d => { const { e, s } = ctx(d); e.sets.splice(e.sets.indexOf(s), 1); ui.open.delete(s.id); save(); render(); },
   emove: d => { const { w, e } = ctx(d); const i = w.entries.indexOf(e), j = i + Number(d.d); if (j < 0 || j >= w.entries.length) return; [w.entries[i], w.entries[j]] = [w.entries[j], w.entries[i]]; save(); render(); },
   edel: async d => {
@@ -1093,6 +1093,7 @@ function onInput(ev) {
     const el = $('#sum-' + w.id); if (el) el.textContent = sumText(w);
     return;
   }
+  if (d.exnote) { const x = exById(d.exnote); if (x) { x.note = t.value; save(); } return; }
   if (d.wnote) { const w = findW(d.wnote); if (w) { w.note = t.value; save(); } return; }
   if (d.rname) { const r = findR(d.rname); if (r) { r.name = t.value; save(); } }
 }
@@ -1295,6 +1296,7 @@ function demoData(weeks) {
   // 마지막 Push Day의 벤치프레스 마지막 세트를 드롭세트로
   const bid = id('벤치프레스'), lastBench = workouts.flatMap(w => w.entries).filter(e => e.exId === bid).pop();
   if (lastBench) { const s = lastBench.sets[lastBench.sets.length - 1]; s.drops = [{ id: uid(), w: Math.round(s.w * 0.75 / 2.5) * 2.5, r: 8 }]; }
+  exercises.find(x => x.name === '벤치프레스').note = '견갑 모으고 가슴 들기\n팔꿈치 각도 45~60도';
   exercises.find(x => x.name === '벤치프레스').goals = { '1rm': 110 };
   const routines = Object.entries(PLAN).map(([name, list]) => ({ id: uid(), name, exIds: list.map(([n]) => id(n)) }));
   return { v: 1, exercises, workouts, routines, dayMarks, since: dstr(start), seedV: SEED_V, settings: { rest: 90, restDays: [0, 3, 5] }, bwLog, fatLog, goals: { bw: { v: 68, from: 74 }, fat: { v: 15, from: 20 }, week: 4 }, lastBackup: Date.now() };

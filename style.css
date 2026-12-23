@@ -346,8 +346,6 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .bwrow.big { justify-content: center; padding: 8px 0; }
 .bwrow.big .in { width: 150px; height: 56px; font-size: 24px; }
 .ptab { margin-bottom: 12px; }
-/* 종목 메모 */
-.exnote { margin: 8px 2px 0; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sheet .exmemo { background: var(--card2); }
 
 /* 목표 */
@@ -374,7 +372,9 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .arr { text-align: center; color: var(--blue); font-size: 18px; }
 .dropx { height: 44px; border-radius: 12px; color: var(--mut); font-size: 15px; }
 .setb { display: flex; justify-content: space-between; }
-/* 운동 중 메모 버튼 */
+/* 종목 메모 버튼 */
 .wbar .sum { flex: 1; min-width: 0; }
 .memob { flex: none; min-height: 36px; padding: 0 12px; border-radius: 11px; background: var(--card2); color: var(--mut); font-size: 13px; font-weight: 600; }
 .memob.on { color: var(--ac); }
+.prow { display: flex; align-items: stretch; gap: 8px; margin: 8px 0 10px; }
+.prow .prev { flex: 1; min-width: 0; margin: 0; }

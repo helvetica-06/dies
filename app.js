@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.22.0';
+const VERSION = '1.22.1';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -11,7 +11,7 @@ const HEAD = { weight: ['kg', '회'], bodyweight: ['+kg', '회'], assist: ['보�
 const SEED = [
   ['벤치프레스', '가슴', 'weight'], ['인클라인 벤치프레스', '가슴', 'weight'], ['덤벨 벤치프레스', '가슴', 'weight'],
   ['인클라인 덤벨 프레스', '가슴', 'weight'], ['체스트 프레스 머신', '가슴', 'weight'], ['펙덱 플라이', '가슴', 'weight'],
-  ['케이블 크로스오버', '가슴', 'weight'], ['딥스', '가슴', 'bodyweight'], ['푸시업', '가슴', 'bodyweight'],
+  ['케이블 크로스오버', '가슴', 'weight'], ['디클라인 케이블 크로스오버', '가슴', 'weight'], ['딥스', '가슴', 'bodyweight'], ['푸시업', '가슴', 'bodyweight'],
   ['덤벨 풀오버', '가슴', 'weight'], ['덤벨 플라이', '가슴', 'weight'], ['스미스 머신 벤치프레스', '가슴', 'weight'],
   ['인클라인 프레스 머신', '가슴', 'weight'], ['어시스트 딥스', '가슴', 'assist'],
   ['데드리프트', '등', 'weight'], ['바벨 로우', '등', 'weight'], ['랫풀다운', '등', 'weight'],
@@ -29,7 +29,7 @@ const SEED = [
   ['로잉머신', '유산소', 'cardio'], ['야외 러닝', '유산소', 'cardio'],
 ];
 
-const SEED_V = 2; // SEED에 종목을 추가하면 1 올린다 → 이미 쓰던 폰에도 빠진 종목이 들어간다
+const SEED_V = 3; // SEED에 종목을 추가하면 1 올린다 → 이미 쓰던 폰에도 빠진 종목이 들어간다
 
 /* ---------- utils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -544,12 +544,19 @@ const METRICS_OF = ex => (fullBody(ex) ? [...METRICS.bodyweight, ['vol', '볼륨
 /** 종목 수정 창에서 정하는 목표(볼륨·총 횟수는 분석에서만) */
 const goalFields = type => METRICS[type].filter(a => a[0] !== 'vol' && a[0] !== 'total' && !(type === 'assist' && a[0] === 'reps'));
 
+/** 목표를 이어서 채운 주 수. 이번 주는 아직 안 끝났으니 못 채웠어도 연속을 끊지 않는다 */
+function weekStreak(ws, g) {
+  let i = ws.length - 1, n = 0;
+  if (ws[i].y < g) i--;
+  while (i >= 0 && ws[i].y >= g) { n++; i--; }
+  return n;
+}
 function weekProgress() {
   const ws = weekCounts();
   if (!ws.length) return `<div class="empty">운동을 기록하면 주마다 몇 번 했는지 그려져요.</div>${goalRow('week')}`;
   const g = S.goals.week, past = ws.slice(0, -1), avg = past.length ? past.reduce((a, w) => a + w.y, 0) / past.length : null;
   return `<section class="card chart">${chart(ws, '회', true, g)}</section>${goalRow('week')}
-    <div class="stats"><div><b>${ws[ws.length - 1].y}회</b><small>이번 주</small></div>${avg == null ? '' : `<div><b>${fmt(Math.round(avg * 10) / 10)}회</b><small>지난주까지 평균</small></div>`}${g ? `<div><b>${ws.filter(w => w.y >= g).length}주</b><small>목표 달성</small></div>` : ''}</div>
+    <div class="stats"><div><b>${ws[ws.length - 1].y}회</b><small>이번 주</small></div>${avg == null ? '' : `<div><b>${fmt(Math.round(avg * 10) / 10)}회</b><small>지난주까지 평균</small></div>`}${g ? `<div><b>${weekStreak(ws, g)}주 연속</b><small>목표 달성</small></div>` : ''}</div>
     <p class="hint">한 주는 일요일에 시작해요.</p>`;
 }
 function bodyProgress(k) {
@@ -610,7 +617,7 @@ function viewProgress() {
     const top = sessions.reduce((b, x) => (!b || metricOf('d', x.e.sets) > metricOf('d', b.e.sets) ? x : b), null);
     pr = `<div><b>${fmt(metricOf('d', top.e.sets))}km</b><small>최장 거리 · ${short(top.w.date)}</small></div>`;
   }
-  h += `<div class="stats">${pr}<div><b>${sessions.length}</b><small>기록한 날</small></div></div>`;
+  h += `<div class="stats">${pr}<div><b>${sessions.length}회</b><small>기록한 날</small></div></div>`;
   h += `<div class="lbl">최근 기록</div><section class="card list">` + sessions.slice(-10).reverse().map(({ w, e }) =>
     `<button class="li" data-act="wopen" data-w="${w.id}"><span>${short(w.date)}</span><span>${e.sets.filter(hasVal).map(s => esc(setText(ex.type, s))).join(', ')}</span></button>`).join('') + `</section>`;
   void ml;

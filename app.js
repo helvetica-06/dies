@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.19.0';
+const VERSION = '1.19.1';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -415,9 +415,8 @@ function viewRoutines() {
   if (!S.routines.length) return h + `<div class="empty">예: "Push Day", "Leg Day"처럼<br>자주 하는 종목 묶음을 만들어두세요.</div>`;
   for (const r of S.routines) {
     const names = r.exIds.map(id => (exById(id) || {}).name).filter(Boolean);
-    h += `<section class="card rc">
-      <button class="rc-main" data-act="redit" data-r="${r.id}"><b>${esc(r.name || '이름 없는 루틴')}</b><small>${esc(names.join(' · ') || '종목 없음')}</small></button>
-      <button class="btn sm" data-act="startRoutine" data-r="${r.id}">시작</button></section>`;
+    h += `<button class="card rc" data-act="redit" data-r="${r.id}">
+      <span class="rc-main"><b>${esc(r.name || '이름 없는 루틴')}</b><small>${esc(names.join(' · ') || '종목 없음')}</small></span><i class="rc-go" aria-hidden="true">›</i></button>`;
   }
   return h;
 }

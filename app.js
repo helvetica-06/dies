@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.37.1';
+const VERSION = '1.38.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -390,7 +390,10 @@ function viewToday() {
   const inWorkout = !!(w && !w.finished);
   h += calendarHTML(inWorkout);
   h += backupBanner();
-  if (!w) {
+  if (!w && planFor(t) === 'rest') {
+    // 운동하려면 달력에서 오늘을 눌러 '운동'으로 바꾼다
+    h += '<section class="card restday">오늘은 쉬는 날!</section>';
+  } else if (!w) {
     h += `<section class="card start"><p class="big">오늘 운동을 시작해볼까요?</p>
       <button class="btn wide gobtn" data-act="startpop">Start!</button></section>`;
   } else if (w.finished) {

@@ -474,3 +474,5 @@ html:has(body.locked) { background: var(--card); }
 .dbar .dd { min-width: 46px; text-align: right; }
 .dbar .dd.up { color: var(--ac); }
 .dbars .hint { margin-top: 6px; }
+/* 쉬는 날 */
+.card.restday { padding: 26px 14px; background: var(--blue); color: #0b1a2b; text-align: center; font-size: 20px; font-weight: 700; }

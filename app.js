@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.33.1';
+const VERSION = '1.34.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -1116,6 +1116,18 @@ function renderPickList() {
 }
 
 /** 종목 수정·만들기 창에서 목록으로 돌아올 때 보던 위치를 되살린다 */
+/** from의 기록과 루틴을 to로 옮기고 from을 없앤다. 한 운동에 둘 다 있으면 세트를 이어 붙인다 */
+function mergeEx(to, from) {
+  for (const w of S.workouts) {
+    w.entries.forEach(e => { if (e.exId === from.id) e.exId = to.id; });
+    const [first, ...rest] = w.entries.filter(e => e.exId === to.id);
+    if (rest.length) { rest.forEach(e => first.sets.push(...e.sets)); w.entries = w.entries.filter(e => !rest.includes(e)); }
+  }
+  S.routines.forEach(r => { r.exIds = r.exIds.map(id => (id === from.id ? to.id : id)).filter((id, i, a) => id !== to.id || a.indexOf(id) === i); });
+  S.exercises.splice(S.exercises.indexOf(from), 1);
+  if (ui.progEx === from.id) ui.progEx = to.id;
+  if (ui.histEx === from.id) ui.histEx = to.id;
+}
 function backToPick(back) { openSheet(back); const l = $('#plist'); if (l) l.scrollTop = back.y || 0; }
 
 /* ---------- actions ---------- */
@@ -1177,7 +1189,7 @@ const A = {
   },
   nxpart: d => { if (ui.sheet.part !== d.v) ui.sheet.sub = { m: [], a: [] }; ui.sheet.part = d.v; if (d.v === '유산소' && !ui.sheet.exId) ui.sheet.etype = 'cardio'; renderSheet(); },
   nxtype: d => { ui.sheet.etype = d.v; if (d.v === 'bodyweight') ui.sheet.equip = '맨몸'; renderSheet(); },
-  newexsave: () => {
+  newexsave: async () => {
     const sh = ui.sheet;
     const name = (sh.name || '').trim(), note = (sh.note || '').trim();
     const goals = {};
@@ -1195,12 +1207,22 @@ const A = {
       const back = sh.back; back.sel.push(gone.id); back.q = ''; back.part = null; back.equip = null;
       openSheet(back); return toast('삭제했던 종목을 지난 기록과 함께 되살렸어요');
     }
-    if (S.exercises.some(x => x.id !== sh.exId && nameKey(x.name) === nameKey(name))) return toast('같은 이름의 종목이 이미 있어요');
+    const twin = S.exercises.find(x => x.id !== sh.exId && nameKey(x.name) === nameKey(name));
+    if (twin && !sh.exId) return toast('같은 이름의 종목이 이미 있어요');
+    if (twin) {
+      // 이름을 바꾸다 겹치면(삭제해서 숨겨진 종목 포함) 두 종목을 기록·루틴째로 하나로 합친다
+      if ((twin.type === 'cardio') !== (sh.etype === 'cardio')) return toast('유산소와 다른 종목은 합칠 수 없어요');
+      if (!await ask(`${twin.hidden ? `전에 삭제한 "${twin.name}"의 기록이 남아 있어요.` : `"${twin.name}" 종목이 이미 있어요.`} 두 종목의 기록을 하나로 합칠까요? 기록은 지워지지 않지만, 합친 뒤에는 다시 나눌 수 없어요.`, '합치기', false)) return;
+      mergeEx(exById(sh.exId), twin);
+      for (const [m, v] of Object.entries(twin.goals || {})) goals[m] ??= v;
+      if (!note && twin.note) sh.note = twin.note;
+      sh.back.sel = [...new Set(sh.back.sel.map(id => (id === twin.id ? sh.exId : id)))];
+    }
     if (sh.exId) {
       const x = exById(sh.exId);
       if (nameKey(x.name) !== nameKey(name)) (S.seedSkip ||= []).push(nameKey(x.name));
-      x.name = name; x.part = sh.part; x.type = sh.etype; if (sh.equip) x.equip = sh.equip; x.note = note; x.goals = goals; x.sub = sh.sub;
-      save(); render(); backToPick(sh.back); toast('종목을 수정했어요');
+      x.name = name; x.part = sh.part; x.type = sh.etype; if (sh.equip) x.equip = sh.equip; x.note = (sh.note || '').trim(); x.goals = goals; x.sub = sh.sub;
+      save(); render(); backToPick(sh.back); toast(twin ? '두 종목을 하나로 합쳤어요' : '종목을 수정했어요');
       return;
     }
     const ex = { id: uid(), name, part: sh.part, type: sh.etype, ...(sh.equip && { equip: sh.equip }), note, goals, sub: sh.sub, custom: true };

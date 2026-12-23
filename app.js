@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.37.0';
+const VERSION = '1.37.1';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -394,9 +394,7 @@ function viewToday() {
     h += `<section class="card start"><p class="big">오늘 운동을 시작해볼까요?</p>
       <button class="btn wide gobtn" data-act="startpop">Start!</button></section>`;
   } else if (w.finished) {
-    h += todayWs().map((x, i) => doneCard(x, i)).join('')
-      + `<section class="card start"><p class="big">운동을 하나 더 할까요?</p>
-      <button class="btn wide gobtn" data-act="startpop">Start!</button></section>`;
+    h += todayWs().map((x, i) => doneCard(x, i)).join('');
   } else {
     h += `<div class="wbar"><span class="el"><i></i><b id="elapsed" data-t="${w.created}">${elapsedText(w.created)}</b></span><span class="sum" id="sum-${w.id}">${sumText(w)}</span></div>` + editorHTML(w)
       + `<button class="btn wide finish" data-act="finish" data-w="${w.id}">운동 끝내기</button>`

@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.26.1';
+const VERSION = '1.26.2';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -29,14 +29,17 @@ const SEED = [
   ['원 레그 익스텐션', '하체', 'weight'], ['힙 어덕션', '하체', 'weight'], ['V스쿼트', '하체', 'weight'],
   ['오버헤드 프레스', '어깨', 'weight'], ['덤벨 숄더 프레스', '어깨', 'weight'], ['사이드 레터럴 레이즈', '어깨', 'weight'],
   ['리어 델트 플라이', '어깨', 'weight'], ['페이스 풀', '어깨', 'weight'],
+  ['리어 델트 플라이 머신', '어깨', 'weight'], ['케이블 사이드 레터럴 레이즈', '어깨', 'weight'], ['케이블 리어 델트 플라이', '어깨', 'weight'],
   ['바벨 컬', '팔', 'weight'], ['덤벨 컬', '팔', 'weight'], ['해머 컬', '팔', 'weight'],
   ['케이블 푸시다운', '팔', 'weight'], ['오버헤드 트라이셉스 익스텐션', '팔', 'weight'],
+  ['로프 푸시다운', '팔', 'weight'], ['케이블 오버헤드 익스텐션', '팔', 'weight'], ['케이블 킥백', '팔', 'weight'],
+  ['라잉 트라이셉스 익스텐션', '팔', 'weight'], ['케이블 해머 컬', '팔', 'weight'],
   ['크런치', '복근', 'bodyweight'], ['행잉 레그 레이즈', '복근', 'bodyweight'], ['케이블 크런치', '복근', 'weight'],
   ['러닝머신', '유산소', 'cardio'], ['실내 사이클', '유산소', 'cardio'], ['천국의 계단', '유산소', 'cardio'],
   ['로잉머신', '유산소', 'cardio'], ['야외 러닝', '유산소', 'cardio'],
 ];
 
-const SEED_V = 5; // SEED에 종목을 추가하면 1 올린다 → 이미 쓰던 폰에도 빠진 종목이 들어간다
+const SEED_V = 6; // SEED에 종목을 추가하면 1 올린다 → 이미 쓰던 폰에도 빠진 종목이 들어간다
 
 /* ---------- utils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -529,6 +532,8 @@ function equipOf(x) {
   if (x.type === 'assist') return '머신';
   const n = nameKey(x.name), has = re => re.test(n);
   if (has(/^암풀다운|스트레이트암|케이블|푸시다운|푸쉬다운|페이스풀|크로스오버|cable|pushdown|facepull|crossover/)) return '케이블';
+  if (has(/머신|machine/)) return '머신';
+  if (has(/^라잉트라이|스컬크러셔|skullcrusher/)) return '바벨';
   if (has(/덤벨|dumbbell|해머컬|hammercurl|레터럴|lateral|리어델트|불가리안|bulgarian|런지|lunge|트라이셉스익스텐션/)) return '덤벨';
   if (has(/머신|스미스|펙덱|풀다운|레그프레스|레그익스텐션|레그컬|카프|티바|핵스쿼트|v스쿼트|어덕션|어브덕션|시티드|이너타이|아웃타이|machine|smith|pecdeck|pulldown|legpress|legextension|legcurl|calf|t-?bar|hacksquat|seated|adduction|abduction/)) return '머신';
   if (has(/바벨|벤치프레스|데드리프트|스쿼트|오버헤드프레스|밀리터리|쓰러스트|스러스트|barbell|benchpress|deadlift|squat|overheadpress|militarypress|hipthrust/)) return '바벨';

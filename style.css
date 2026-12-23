@@ -388,3 +388,30 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 #sheet.still, #sheet.still * { animation: none; }
 /* 한쪽씩 하는 종목: kg · 좌 횟수 · 우 횟수 */
 .set.uni { grid-template-columns: 44px 1fr 1fr 1fr 48px; gap: 6px; }
+
+/* 기록: 한 달 부위별 볼륨 + 부위 색 막대 목록 */
+.mchart { padding: 12px; }
+.mchart .calh { margin: 0 0 10px; }
+.mchart .calh div { text-align: center; }
+.mchart .calh small { display: block; font-size: 12px; margin-top: 2px; }
+.mchart .calh button:disabled { opacity: .25; }
+.mbars { display: grid; gap: 4px; }
+.mbars button { min-width: 0; padding: 4px 0; border-radius: 10px; text-align: center; }
+.mbars.picked button:not(.on) { opacity: .35; }
+.mbars .plot { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 134px; border-bottom: 1px solid var(--line); }
+.mbars em { position: absolute; left: 0; right: 0; font-style: normal; font-size: 12px; line-height: 16px; }
+.mbars i { width: 60%; max-width: 40px; border-radius: 4px 4px 0 0; }
+.mbars u { position: absolute; left: 10%; right: 10%; border-top: 2px dashed var(--tx); }
+.mbars .pn { display: block; margin-top: 6px; font-size: 13px; font-weight: 600; }
+.mbars small { display: block; font-size: 11px; white-space: nowrap; }
+.mbars small.old { color: var(--ac); font-weight: 600; }
+.mchart .hint { margin: 10px 0 0; text-align: center; }
+.hlbl { display: flex; justify-content: space-between; }
+.wc { display: flex; gap: 12px; }
+.wbars { flex: none; width: 5px; border-radius: 3px; overflow: hidden; display: flex; flex-direction: column; gap: 2px; }
+.wbars i { flex: 1; }
+.wbody { flex: 1; min-width: 0; }
+.wbody .wc-top { gap: 8px; }
+.wbody .wc-top small { flex: none; }
+.wpr { display: block; margin-top: 4px; font-size: 13px; color: var(--ac); }
+.wmemo { display: block; margin-top: 4px; font-size: 13px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

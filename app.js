@@ -1,11 +1,12 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.26.2';
+const VERSION = '1.27.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
 const EQUIPS = ['바벨', '덤벨', '머신', '케이블', '맨몸', '기타'];
+const PCOLOR = { 하체: '#3987e5', 가슴: '#d95926', 등: '#199e70', 어깨: '#c98500', 팔: '#9085e9', 복근: '#e24d8b' };
 const TYPES = { weight: '무게×횟수', bodyweight: '맨몸', assist: '어시스트', cardio: '유산소' };
 const FIELDS = { weight: ['w', 'r'], bodyweight: ['w', 'r'], assist: ['w', 'r'], cardio: ['t', 'd'] };
 const HEAD = { weight: ['kg', '회'], bodyweight: ['+kg', '회'], assist: ['보조kg', '회'], cardio: ['분', 'km'] };
@@ -59,7 +60,7 @@ const e1rm = (w, r) => (!w || !r ? 0 : r === 1 ? w : w * (1 + r / 30));
 
 /* ---------- state ---------- */
 let S;
-const ui = { calMonth: null, view: 'today', editId: null, routineId: null, open: new Set(), progEx: null, progMetric: null, sheet: null };
+const ui = { calMonth: null, histMonth: null, histPart: null, view: 'today', editId: null, routineId: null, open: new Set(), progEx: null, progMetric: null, sheet: null };
 
 const DEMO = (new URLSearchParams(location.search).get('demo') || '').toLowerCase();
 const nameKey = n => n.toLowerCase().replace(/\s/g, '');
@@ -380,12 +381,17 @@ function doneCard(w) {
   </section>`;
 }
 
+/** 그날 실제로 한 부위를 한 순서대로 */
+const partsIn = w => [...new Set(w.entries.filter(e => e.sets.some(hasVal)).map(e => (exById(e.exId) || { part: '기타' }).part))];
+const colorOf = p => PCOLOR[p] || '#8d929b';
 function workoutCard(w) {
-  const ago = daysAgo(w.date);
-  const dur = w.finished ? durText(w) : '';
+  const ps = partsIn(w), d = pdate(w.date), dur = w.finished ? durText(w) : '';
+  const prs = [...prsOf(w)].map(exById).filter(Boolean), note = (w.note || '').trim();
   return `<button class="card wc" data-act="wopen" data-w="${w.id}">
-    <div class="wc-top"><b>${dlabel(w.date)}</b><small>${ago === 0 ? '오늘' : ago === 1 ? '어제' : ago + '일 전'}</small></div>
-    <div class="wc-sum">${sumText(w)}${dur ? ` · ${dur}` : ''}</div></button>`;
+    <span class="wbars" aria-hidden="true">${(ps.length ? ps : ['기타']).map(p => `<i style="background:${colorOf(p)}"></i>`).join('')}</span>
+    <span class="wbody"><span class="wc-top"><b>${ps.join(' · ') || '적은 세트가 없어요'}</b><small>${d.getDate()}일 ${DOW[d.getDay()]}${dur ? ` · ${dur}` : ''}</small></span>
+    ${prs.length ? `<span class="wpr">${esc(prs[0].name)}${prs.length > 1 ? ` 외 ${prs.length - 1}개` : ''} 신기록</span>` : ''}
+    ${note ? `<span class="wmemo">“${esc(note)}”</span>` : ''}</span></button>`;
 }
 
 function editorHTML(w) {
@@ -455,15 +461,56 @@ function viewHistory() {
   const ws = S.workouts.filter(w => w.entries.length).sort(byDateDesc);
   let h = `<header class="ph"><h1>기록</h1><button class="btn sm ghost" data-act="pastnew">＋ 다른 날 기록</button></header>`;
   if (!ws.length) return h + `<div class="empty">아직 기록이 없어요.<br>운동 탭에서 첫 운동을 남겨보세요.</div>`;
-  const thisMonth = new Set(ws.filter(w => w.date.startsWith(dstr().slice(0, 7)) && logged(w)).map(w => w.date)).size;
-  h += `<div class="stats"><div><b>${new Set(ws.filter(logged).map(w => w.date)).size}</b><small>총 운동일</small></div><div><b>${thisMonth}</b><small>이번 달</small></div></div>`;
-  let cur = '';
-  for (const w of ws) {
-    const m = w.date.slice(0, 7);
-    if (m !== cur) { cur = m; const [y, mm] = m.split('-'); h += `<div class="lbl">${y}년 ${Number(mm)}월</div>`; }
-    h += workoutCard(w);
+  const cur = dstr().slice(0, 7), first = ws[ws.length - 1].date.slice(0, 7), last = ws[0].date > dstr() ? ws[0].date.slice(0, 7) : cur;
+  let ym = ui.histMonth || cur; if (ym < first) ym = first; if (ym > last) ym = last;
+  const mws = ws.filter(w => w.date.startsWith(ym)), part = ui.histPart;
+  const list = part ? mws.filter(w => partsIn(w).includes(part)) : mws;
+  h += monthChart(ym, mws, first, last);
+  h += `<div class="lbl hlbl"><span>${part ? `${part} · ${list.length}번` : '운동한 날'}</span><span>지금까지 ${new Set(ws.filter(logged).map(w => w.date)).size}일</span></div>`;
+  return h + (list.map(workoutCard).join('') || `<div class="empty sm">${part ? `이 달에는 ${part} 운동이 없어요` : '이 달에는 기록이 없어요'}</div>`);
+}
+
+const addMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number); return dstr(new Date(y, m - 1 + n, 1)).slice(0, 7); };
+function volByPart(ws) {
+  const o = {};
+  for (const w of ws) for (const e of w.entries) {
+    const ex = exById(e.exId); if (!ex) continue;
+    const v = e.sets.filter(hasVal).reduce((a, s) => a + volOf(ex, s, w), 0);
+    if (v) o[ex.part] = (o[ex.part] || 0) + v;
   }
-  return h;
+  return o;
+}
+/** 한 달 볼륨을 부위별로 비교한다. 점선 = 지난달(이번 달을 볼 때는 지난달 같은 날짜까지) */
+function monthChart(ym, mws, first, last) {
+  const cur = dstr().slice(0, 7), now = ym === cur, pm = addMonth(ym, -1), day = dstr().slice(8);
+  const pws = S.workouts.filter(w => w.date.startsWith(pm) && (!now || w.date.slice(8) <= day));
+  const a = volByPart(mws), b = volByPart(pws), hasPast = Object.keys(b).length > 0;
+  const ps = Object.keys(PCOLOR).concat('기타').filter((p, i) => i < 5 || a[p] || b[p]);
+  const mx = Math.max(1, ...ps.map(p => Math.max(a[p] || 0, b[p] || 0))), H = 110;
+  // 점선이 막대 바로 위에 있으면 숫자를 점선 위로 올린다
+  const px = v => Math.round((v || 0) / mx * H), labelY = p => { const x = px(a[p]), y = hasPast ? px(b[p]) : 0; return (y > x && y < x + 22 ? y + 2 : x) + 3; };
+  const ton = v => (v ? (v < 1000 ? `${Math.round(v)}kg` : `${(v / 1000).toFixed(1)}t`) : '-');
+  // 며칠 전은 이번 달을 볼 때만. 볼륨이 없는 맨몸 운동도 한 것으로 센다
+  const lastDay = {};
+  if (now) for (const w of S.workouts) if (w.date <= dstr()) for (const p of partsIn(w)) if (!lastDay[p] || lastDay[p] < w.date) lastDay[p] = w.date;
+  const agoN = p => (lastDay[p] ? daysAgo(lastDay[p]) : null), oldest = Math.max(...ps.map(p => agoN(p) ?? -1));
+  const agoT = p => { const n = agoN(p); return n == null ? '-' : n === 0 ? '오늘' : n === 1 ? '어제' : `${n}일 전`; };
+  const tot = Object.values(a).reduce((x, y) => x + y, 0), days = new Set(mws.filter(logged).map(w => w.date)).size;
+  const [y, m] = ym.split('-').map(Number), sel = ui.histPart;
+  const vs = now ? '지난달 같은 기간' : '전달';
+  let hint = hasPast ? `점선은 ${vs}이에요` : '막대를 누르면 그 부위만 모아 봐요';
+  if (sel) {
+    const d = (a[sel] || 0) - (b[sel] || 0);
+    hint = `${sel} ${Math.round(a[sel] || 0).toLocaleString()}kg` + (hasPast ? ` · ${vs}보다 ${d < 0 ? '−' : '+'}${Math.abs(Math.round(d)).toLocaleString()}kg` : '');
+  }
+  return `<section class="card mchart">
+    <div class="calh"><button data-act="histnav" data-v="${addMonth(ym, -1)}" ${ym <= first ? 'disabled' : ''} aria-label="이전 달">‹</button>
+      <div><b>${y === new Date().getFullYear() ? '' : `${y}년 `}${m}월</b><small>${days}일 운동${tot ? ` · 볼륨 ${Math.round(tot).toLocaleString()}kg` : ''}</small></div>
+      <button data-act="histnav" data-v="${addMonth(ym, 1)}" ${ym >= last ? 'disabled' : ''} aria-label="다음 달">›</button></div>
+    <div class="mbars${sel ? ' picked' : ''}" style="grid-template-columns:repeat(${ps.length},minmax(0,1fr))">${ps.map(p => `<button class="${sel === p ? 'on' : ''}" data-act="histpart" data-v="${p}" aria-pressed="${sel === p}" aria-label="${p} 볼륨 ${Math.round(a[p] || 0)}kg${hasPast ? `, ${vs} ${Math.round(b[p] || 0)}kg` : ''}${now ? `, 마지막 운동 ${agoT(p)}` : ''}">
+      <span class="plot"><em style="bottom:${labelY(p)}px">${ton(a[p])}</em><i style="height:${Math.round((a[p] || 0) / mx * H)}px;background:${colorOf(p)}"></i>${hasPast && b[p] ? `<u style="bottom:${Math.round(b[p] / mx * H)}px"></u>` : ''}</span>
+      <span class="pn">${p}</span>${now ? `<small class="${agoN(p) != null && agoN(p) === oldest && oldest > 1 ? 'old' : ''}">${agoT(p)}</small>` : ''}</button>`).join('')}</div>
+    <p class="hint">${hint}</p></section>`;
 }
 
 function viewEdit() {
@@ -1127,6 +1174,8 @@ const A = {
   },
   daylog: d => logDate(d.d),
   calfold: () => { ui.calOpen = !ui.calOpen; render(); },
+  histnav: d => { ui.histMonth = d.v; ui.histPart = null; render(); },
+  histpart: d => { ui.histPart = ui.histPart === d.v ? null : d.v; render(); },
   calnav: d => {
     const [y, m] = (ui.calMonth || dstr().slice(0, 7)).split('-').map(Number);
     const n = new Date(y, m - 1 + Number(d.v), 1);

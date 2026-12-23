@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.33.0';
+const VERSION = '1.33.1';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -1140,10 +1140,9 @@ const A = {
   },
   pick: d => openSheet({ type: 'pick', target: { kind: d.kind, id: d.id }, q: '', part: null, sel: [] }),
   pickpart: d => {
-    ui.sheet.part = d.v === '전체' ? null : d.v; renderSheet();
-    // scrollIntoView는 화면 틀까지 밀 수 있어서 버튼 줄만 옆으로 움직인다
-    const row = $('#sheet .chips.scroll'), on = $('.on', row);
-    if (on) row.scrollLeft += on.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - on.offsetWidth) / 2;
+    // 다시 그려도 부위 줄은 손으로 밀어둔 위치 그대로 둔다
+    const x = $('#sheet .chips.scroll').scrollLeft;
+    ui.sheet.part = d.v === '전체' ? null : d.v; renderSheet(); $('#sheet .chips.scroll').scrollLeft = x;
   },
   pickequip: d => {
     const x = $('#sheet .chips.scroll').scrollLeft;

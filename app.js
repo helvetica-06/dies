@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.21.0';
+const VERSION = '1.22.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -132,19 +132,31 @@ function bwOf(w) {
 }
 /** 예전 설정의 체중 하나(settings.bw)를 날짜별 기록으로 옮긴다 */
 function syncBw() {
+  S.fatLog ||= {}; S.goals ||= {};
   if (S.bwLog && !S.settings.bw) return false;
   S.bwLog ||= {};
   if (S.settings.bw) { S.bwLog[dstr()] ??= S.settings.bw; delete S.settings.bw; }
   return true;
 }
-/** 입력값을 확인하고 저장한다. 빈칸이면 그날 기록을 지운다. 저장했으면 true */
-function saveBw(date, text) {
-  const v = num(text);
-  if (String(text).trim() === '') {
-    if (S.bwLog[date] == null) return false;
-    delete S.bwLog[date]; toast('체중 기록을 지웠어요');
-  } else if (v == null || v < 20 || v > 300) { toast('체중을 20~300kg 사이로 입력해주세요'); return false; }
-  else { S.bwLog[date] = Math.round(v * 10) / 10; toast('체중을 저장했어요'); }
+/* 날짜별로 적는 몸 기록. 체지방률은 S.fatLog에 { 'YYYY-MM-DD': % } */
+const BODY = {
+  bw: { log: 'bwLog', label: '체중', unit: 'kg', min: 20, max: 300, ex: '예: 70' },
+  fat: { log: 'fatLog', label: '체지방률', unit: '%', min: 2, max: 70, ex: '예: 18' },
+};
+const bodyLog = k => S[BODY[k].log];
+const lastBody = k => { const d = Object.keys(bodyLog(k)).sort().pop(); return d ? { date: d, v: bodyLog(k)[d] } : null; };
+/** 입력값이 범위를 벗어나면 알리고 false */
+function checkBody(k, text) {
+  const b = BODY[k], v = num(text);
+  if (String(text).trim() === '' || (v != null && v >= b.min && v <= b.max)) return true;
+  toast(`${b.label}을 ${b.min}~${b.max}${b.unit} 사이로 입력해주세요`); return false;
+}
+/** 저장한다. 빈칸이면 그날 기록을 지운다. 바뀐 게 있으면 true */
+function saveBody(k, date, text) {
+  const log = bodyLog(k), old = log[date];
+  if (String(text).trim() === '') delete log[date];
+  else log[date] = Math.round(num(text) * 10) / 10;
+  if (log[date] === old) return false;
   save(); return true;
 }
 /** 몸 전체를 드는 맨몸 종목(딥스·풀업·친업). 푸시업·복근 운동은 체중 일부만 들어서 제외한다. */
@@ -334,7 +346,7 @@ function doneCard(w) {
   const dur = durText(w);
   return `<section class="card donecard">
     <div class="dc-top"><span class="dc-ok"></span><div><b>오늘 운동 완료</b><small>${new Date(w.finished).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}에 끝냄</small></div>
-      <button class="bwbtn" data-act="bwedit" data-d="${w.date}">${S.bwLog[w.date] != null ? `<b>${fmt(S.bwLog[w.date])}kg</b><small>체중</small>` : '<span>＋ 체중 기록</span>'}</button></div>
+      <button class="bwbtn" data-act="bwedit" data-d="${w.date}">${S.bwLog[w.date] != null || S.fatLog[w.date] != null ? `<b>${S.bwLog[w.date] != null ? `${fmt(S.bwLog[w.date])}kg` : `${fmt(S.fatLog[w.date])}%`}</b><small>${S.bwLog[w.date] == null ? '체지방' : S.fatLog[w.date] != null ? `체지방 ${fmt(S.fatLog[w.date])}%` : '체중'}</small>` : '<span>＋ 체중 기록</span>'}</button></div>
     <div class="stats dstats">${dur ? `<div><b>${dur}</b><small>운동 시간</small></div>` : ''}<div><b>${w.entries.length}</b><small>종목</small></div><div><b>${n}</b><small>세트</small></div>${vol ? `<div><b>${Math.round(vol).toLocaleString()}</b><small>볼륨 kg</small></div>` : ''}</div>
     <button class="dtoggle" data-act="donedetail">${ui.doneDetail ? '상세 접기 ▴' : '상세 보기 ▾'}</button>
     ${ui.doneDetail ? `<div class="ddetail">${rows}${w.note ? `<div class="dnote">${esc(w.note)}</div>` : ''}</div>` : ''}
@@ -483,21 +495,79 @@ function metricOf(key, sets, ex, w) {
   }
   return 0;
 }
-function bwProgress() {
-  const ds = bwDates(), today = dstr();
-  const btn = `<button class="btn wide ghost" data-act="bwedit" data-d="${today}">${S.bwLog[today] != null ? '오늘 체중 수정' : '＋ 오늘 체중 기록'}</button>`;
-  if (!ds.length) return `<div class="empty">체중을 기록하면 변화가 여기 그려져요.</div>${btn}`;
-  const kg = ds.map(d => S.bwLog[d]), diff = Math.round((kg[kg.length - 1] - kg[0]) * 10) / 10;
-  return `<section class="card chart">${chart(ds.map(d => ({ date: d, y: S.bwLog[d] })), 'kg', true)}</section>
-    <div class="stats"><div><b>${diff > 0 ? '+' : ''}${fmt(diff)}kg</b><small>${short(ds[0])}부터 변화</small></div><div><b>${fmt(Math.min(...kg))}kg</b><small>최저</small></div><div><b>${fmt(Math.max(...kg))}kg</b><small>최고</small></div></div>
+/* ---------- goals ----------
+   종목 목표는 ex.goals[지표], 나머지는 S.goals.week(숫자), S.goals.bw·fat({ v, from: 정할 때의 값 })에 둔다 */
+const G_STEP = { bw: 0.5, fat: 0.5, week: 1, '1rm': 2.5, max: 2.5, vol: 100, reps: 1, total: 5, d: 0.5, t: 5 };
+const weekOf = ds => { const d = pdate(ds); d.setDate(d.getDate() - d.getDay()); return dstr(d); };
+/** 일요일에 시작하는 주마다 운동한 날 수. 쉰 주는 0 */
+function weekCounts() {
+  const days = [...new Set(S.workouts.filter(logged).map(w => w.date))].sort();
+  if (!days.length) return [];
+  const n = {}; days.forEach(d => { const k = weekOf(d); n[k] = (n[k] || 0) + 1; });
+  const out = [], end = weekOf(dstr());
+  for (const d = pdate(weekOf(days[0])); dstr(d) <= end; d.setDate(d.getDate() + 7)) out.push({ date: dstr(d), y: n[dstr(d)] || 0 });
+  return out;
+}
+/** k: 'bw' | 'fat' | 'week' | 'ex'(종목 x의 지표 m). cur는 몸 기록이면 최근 값, 종목이면 최고 기록 */
+function goalInfo(k, x, m) {
+  if (k === 'ex') {
+    const ex = exById(x), [, label, unit] = Object.values(METRICS).flat().find(a => a[0] === m);
+    const best = S.workouts.reduce((b, w) => w.entries.filter(e => e.exId === x).reduce((c, e) => Math.max(c, metricOf(m, e.sets, ex, w)), b), 0);
+    const v = (ex.goals || {})[m] ?? null;
+    return { label: `${ex.name} ${label}`, unit, v, cur: best ? Math.round(best * 10) / 10 : null, down: false, step: G_STEP[m] };
+  }
+  if (k === 'week') {
+    const c = weekCounts().pop();
+    return { label: '주간 운동', unit: '회', v: S.goals.week ?? null, cur: c ? c.y : 0, down: false, step: 1 };
+  }
+  const g = S.goals[k], l = lastBody(k), log = bodyLog(k), first = log[Object.keys(log).sort()[0]];
+  return { label: BODY[k].label, unit: BODY[k].unit, v: g ? g.v : null, cur: l ? l.v : null, down: !!g && g.v < (g.from ?? first ?? Infinity), step: G_STEP[k] };
+}
+function goalLeft(i) {
+  if (i.cur == null) return '기록하면 남은 양이 보여요';
+  const d = Math.round((i.down ? i.cur - i.v : i.v - i.cur) * 10) / 10;
+  return d <= 0 ? '<em>달성!</em>' : `${fmt(d)}${i.unit} 남음`;
+}
+const goalIds = (k, x, m) => `data-act="goaledit" data-k="${k}"${x ? ` data-x="${x}" data-m="${m}"` : ''}`;
+function goalRow(k, x, m) {
+  const i = goalInfo(k, x, m);
+  return i.v == null ? `<button class="btn wide ghost goalrow" ${goalIds(k, x, m)}>＋ 목표 정하기</button>`
+    : `<button class="card goalrow" ${goalIds(k, x, m)}><b>목표 ${fmt(i.v)}${i.unit}</b><span>${goalLeft(i)} ›</span></button>`;
+}
+/** 설정의 목표 목록 */
+function goalList() {
+  const li = (k, x, m) => { const i = goalInfo(k, x, m); return `<button class="li" ${goalIds(k, x, m)}><span>${esc(i.label)}</span><span>${i.v == null ? '정하기 ›' : `${fmt(i.v)}${i.unit} · ${i.cur == null ? '기록 전' : goalLeft(i)} ›`}</span></button>`; };
+  return ['bw', 'fat', 'week'].map(k => li(k)).join('')
+    + S.exercises.filter(x => !x.hidden && x.goals).flatMap(x => METRICS_OF(x).filter(a => x.goals[a[0]] != null).map(a => li('ex', x.id, a[0]))).join('');
+}
+const METRICS_OF = ex => (fullBody(ex) ? [...METRICS.bodyweight, ['vol', '볼륨', 'kg']] : METRICS[ex.type]);
+/** 종목 수정 창에서 정하는 목표(볼륨·총 횟수는 분석에서만) */
+const goalFields = type => METRICS[type].filter(a => a[0] !== 'vol' && a[0] !== 'total' && !(type === 'assist' && a[0] === 'reps'));
+
+function weekProgress() {
+  const ws = weekCounts();
+  if (!ws.length) return `<div class="empty">운동을 기록하면 주마다 몇 번 했는지 그려져요.</div>${goalRow('week')}`;
+  const g = S.goals.week, past = ws.slice(0, -1), avg = past.length ? past.reduce((a, w) => a + w.y, 0) / past.length : null;
+  return `<section class="card chart">${chart(ws, '회', true, g)}</section>${goalRow('week')}
+    <div class="stats"><div><b>${ws[ws.length - 1].y}회</b><small>이번 주</small></div>${avg == null ? '' : `<div><b>${fmt(Math.round(avg * 10) / 10)}회</b><small>지난주까지 평균</small></div>`}${g ? `<div><b>${ws.filter(w => w.y >= g).length}주</b><small>목표 달성</small></div>` : ''}</div>
+    <p class="hint">한 주는 일요일에 시작해요.</p>`;
+}
+function bodyProgress(k) {
+  const b = BODY[k], log = bodyLog(k), ds = Object.keys(log).sort(), today = dstr();
+  const btn = `<button class="btn wide ghost" data-act="bwedit" data-d="${today}">${log[today] != null ? `오늘 ${b.label} 수정` : `＋ 오늘 ${b.label} 기록`}</button>`;
+  if (!ds.length) return `<div class="empty">${b.label}을 기록하면 변화가 여기 그려져요.</div>${goalRow(k)}${btn}`;
+  const vs = ds.map(d => log[d]), diff = Math.round((vs[vs.length - 1] - vs[0]) * 10) / 10, g = S.goals[k];
+  return `<section class="card chart">${chart(ds.map(d => ({ date: d, y: log[d] })), b.unit, true, g && g.v)}</section>${goalRow(k)}
+    <div class="stats"><div><b>${diff > 0 ? '+' : ''}${fmt(diff)}${k === 'fat' ? '%p' : b.unit}</b><small>${short(ds[0])}부터 변화</small></div><div><b>${fmt(Math.min(...vs))}${b.unit}</b><small>최저</small></div><div><b>${fmt(Math.max(...vs))}${b.unit}</b><small>최고</small></div></div>
     ${btn}
-    <div class="lbl">최근 기록</div><section class="card list">${ds.slice(-14).reverse().map(d => `<button class="li" data-act="bwedit" data-d="${d}"><span>${short(d)}</span><span>${fmt(S.bwLog[d])}kg</span></button>`).join('')}</section>`;
+    <div class="lbl">최근 기록</div><section class="card list">${ds.slice(-14).reverse().map(d => `<button class="li" data-act="bwedit" data-d="${d}"><span>${short(d)}</span><span>${fmt(log[d])}${b.unit}</span></button>`).join('')}</section>`;
 }
 function viewProgress() {
-  const tab = ui.progTab === 'bw' ? 'bw' : 'ex';
+  const tab = ui.progTab || 'ex';
   let h = `<header class="ph"><h1>분석</h1></header>
-    <div class="chips ptab">${[['ex', '운동'], ['bw', '체중']].map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="progtab" data-v="${k}">${l}</button>`).join('')}</div>`;
-  if (tab === 'bw') return h + bwProgress();
+    <div class="chips ptab">${[['ex', '종목'], ['bw', '체중'], ['fat', '체지방'], ['week', '주간 횟수']].map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="progtab" data-v="${k}">${l}</button>`).join('')}</div>`;
+  if (tab === 'week') return h + weekProgress();
+  if (tab !== 'ex') return h + bodyProgress(tab);
   const last = lastUsedMap();
   const used = S.exercises.filter(x => last[x.id]);
   if (!used.length) return h + `<div class="empty">기록이 쌓이면 종목별 변화가 여기 그려져요.</div>`;
@@ -508,7 +578,7 @@ function viewProgress() {
     ui.progEx = used.slice().sort((a, b) => (cnt[b.id] - cnt[a.id]) || (order[a.id] - order[b.id]) || (last[b.id] > last[a.id] ? 1 : -1))[0].id;
   }
   const ex = exById(ui.progEx);
-  const ms = fullBody(ex) ? [...METRICS.bodyweight, ['vol', '볼륨', 'kg']] : METRICS[ex.type];
+  const ms = METRICS_OF(ex);
   if (!ms.some(m => m[0] === ui.progMetric)) ui.progMetric = ms[0][0];
   const [mk, ml, mu] = ms.find(m => m[0] === ui.progMetric);
 
@@ -522,7 +592,7 @@ function viewProgress() {
   const sessions = S.workouts.slice().sort(byDateAsc)
     .map(w => ({ w, e: w.entries.find(e => e.exId === ex.id && e.sets.some(hasVal)) })).filter(x => x.e);
   const pts = sessions.map(({ w, e }) => ({ date: w.date, y: metricOf(mk, e.sets, ex, w) })).filter(p => p.y > 0);
-  h += `<section class="card chart">${chart(pts, mu)}</section>`;
+  h += `<section class="card chart">${chart(pts, mu, false, (ex.goals || {})[mk])}</section>${goalRow('ex', ex.id, mk)}`;
   if (usesBw(ex)) h += bwNote(ex, null);
 
   // 개인 기록
@@ -548,11 +618,11 @@ function viewProgress() {
 }
 
 /** neutral: 오르내림에 좋고 나쁨이 없는 값(체중)이라 색을 넣지 않는다 */
-function chart(pts, unit, neutral) {
+function chart(pts, unit, neutral, goal) {
   if (!pts.length) return `<div class="empty sm">표시할 값이 없어요</div>`;
   if (pts.length < 2) return `<div class="one"><b>${fmt(Math.round(pts[0].y * 10) / 10)}${unit}</b><small>${short(pts[0].date)} · 두 번 이상 기록하면 그래프가 그려져요</small></div>`;
   const W = 340, H = 180, L = 40, R = 14, T = 16, B = 26;
-  const ys = pts.map(p => p.y);
+  const ys = pts.map(p => p.y); if (goal != null) ys.push(goal);
   let lo = Math.min(...ys), hi = Math.max(...ys);
   if (lo === hi) { lo -= 1; hi += 1; }
   const padv = (hi - lo) * 0.12; lo = Math.max(0, lo - padv); hi += padv;
@@ -564,9 +634,11 @@ function chart(pts, unit, neutral) {
   const grid = [0, 0.5, 1].map(f => { const v = lo + (hi - lo) * f; return `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="g"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${r(v)}</text>`; }).join('');
   const dots = pts.map((p, i) => `<circle cx="${X(i)}" cy="${Y(p.y)}" r="${pts.length > 30 ? 2 : 3.2}"/>`).join('');
   const lastP = pts[pts.length - 1];
+  const gy = goal != null ? Y(goal) : 0;
+  const goalLn = goal != null ? `<line x1="${L}" x2="${W - R}" y1="${gy}" y2="${gy}" class="gl"/><text x="${L + 4}" y="${gy < T + 14 ? gy + 13 : gy - 5}" class="glt">목표 ${r(goal)}${unit}</text>` : '';
   return `<svg viewBox="0 0 ${W} ${H}" class="cv" role="img" aria-label="기록 그래프">
     <defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--ac)" stop-opacity=".35"/><stop offset="1" stop-color="var(--ac)" stop-opacity="0"/></linearGradient></defs>
-    ${grid}<path d="${area}" fill="url(#ga)"/><path d="${line}" class="ln"/>${dots}
+    ${grid}<path d="${area}" fill="url(#ga)"/><path d="${line}" class="ln"/>${dots}${goalLn}
     ${xlabels(pts, X, H)}
   </svg><div class="cv-now">최근 <b>${r(lastP.y)}${unit}</b>${pts.length > 1 ? delta(pts[pts.length - 2].y, lastP.y, unit, neutral) : ''}</div>`;
 }
@@ -603,10 +675,12 @@ function viewSettings() {
   <div class="lbl">쉬는 요일</div>
   <section class="card"><div class="chips dowpick">${[...DOW].map((c, i) => `<button class="chip${restConfigured() && S.settings.restDays.includes(i) ? ' on' : ''}" data-act="restday" data-v="${i}">${c}</button>`).join('')}</div>
   <p class="hint">${!restConfigured() ? '쉬는 요일을 골라주세요. 달력에 고른 요일은 파란 –로, 나머지 요일에 운동을 안 하면 X로 표시돼요.' : S.settings.restDays.length ? `매주 ${S.settings.restDays.map(i => DOW[i]).join('·')}요일은 쉬고, 나머지 요일에 운동을 안 하면 X로 표시돼요.` : '쉬는 요일 없이 매일 운동으로 설정됐어요.'} 그날만 다르면 달력에서 날짜를 눌러 바꿀 수 있어요.</p></section>
-  <div class="lbl">오늘 체중</div>
-  <section class="card"><div class="bwrow"><input class="in" id="bw" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${fmt(S.bwLog[dstr()])}" placeholder="${lastBw() ? fmt(lastBw().kg) : '예: 70'}" aria-label="오늘 체중"><span>kg</span></div>
+  <div class="lbl">목표</div>
+  <section class="card list goals">${goalList()}<button class="li" data-act="exmanage"><span>＋ 종목 목표</span><span>종목 고르기 ›</span></button></section>
+  <div class="lbl">오늘 체중 · 체지방률</div>
+  <section class="card"><div class="bwrow"><input class="in" id="bw" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${fmt(S.bwLog[dstr()])}" placeholder="${lastBw() ? fmt(lastBw().kg) : '예: 70'}" aria-label="오늘 체중"><span>kg</span><input class="in" id="fat" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${fmt(S.fatLog[dstr()])}" placeholder="${lastBody('fat') ? fmt(lastBody('fat').v) : '예: 18'}" aria-label="오늘 체지방률"><span>%</span></div>
   <p class="hint" id="bwlast">${bwLastText()}</p>
-  <p class="hint">볼륨 계산에 써요. 딥스·풀업·친업은 '체중 + 추가 중량', 어시스트 종목은 '체중 − 보조 무게'로 계산해요. 지난 운동은 그때 체중으로 계산돼요.</p></section>
+  <p class="hint">체중은 볼륨 계산에 써요. 딥스·풀업·친업은 '체중 + 추가 중량', 어시스트 종목은 '체중 − 보조 무게'로 계산해요. 지난 운동은 그때 체중으로 계산돼요.</p></section>
   <div class="lbl">휴식 타이머</div>
   <section class="card"><div class="chips">${[0, 60, 90, 120, 150, 180].map(v => `<button class="chip${v === rest ? ' on' : ''}" data-act="rest" data-v="${v}">${v ? (v % 60 ? `${Math.floor(v / 60)}분 ${v % 60}초` : `${v / 60}분`) : '끄기'}</button>`).join('')}</div>
   <p class="hint">세트 완료(✓)를 누르면 자동으로 시작돼요.</p>
@@ -651,13 +725,21 @@ function renderSheet() {
       <div class="lbl">부위</div><div class="chips">${PARTS.map(p => `<button class="chip${sh.part === p ? ' on' : ''}" data-act="nxpart" data-v="${p}">${p}</button>`).join('')}</div>
       <div class="lbl">기록 방식</div><div class="chips">${Object.entries(TYPES).map(([k, l]) => `<button class="chip${sh.etype === k ? ' on' : ''}" data-act="nxtype" data-v="${k}" ${typeLocked(sh, k) ? 'disabled' : ''}>${l}</button>`).join('')}</div>
       ${sh.exId && hasRecord(sh.exId) ? `<p class="hint">지난 기록의 숫자는 그대로 있고, 새 기록 방식으로 다시 계산돼요. 이미 기록이 있어서 ${exById(sh.exId).type === 'cardio' ? '유산소를 다른 방식으로는' : '유산소로는'} 바꿀 수 없어요.</p>` : ''}
+      <div class="lbl">목표 (선택)</div><div class="bfs">${goalFields(sh.etype).map(([m, l, u]) => `<label class="bf"><small>${l}</small><span><input class="in" data-nxgoal="${m}" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${esc((sh.goals || {})[m] ?? '')}">${u}</span></label>`).join('')}</div>
       <div class="lbl">메모</div><textarea class="memo exmemo" id="nxnote" rows="3" placeholder="예: 의자 4칸, 팔꿈치 모으기">${esc(sh.note || '')}</textarea>
       <div class="sh-foot"><button class="btn wide" data-act="newexsave">${sh.exId ? '저장' : '만들기'}</button>${sh.exId ? '<button class="lnk red exdel" data-act="exdelete">종목 삭제</button>' : ''}</div>`;
   } else if (sh.type === 'bw') {
-    const now = S.bwLog[sh.d], last = lastBw();
-    inner = `<div class="sh-head"><b>${sh.d === dstr() ? '오늘 체중' : `${dlabel(sh.d)} 체중`}</b><button class="lnk" data-act="sheetclose">닫기</button></div>
-      <div class="bwrow big"><input class="in" id="bwin" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${fmt(now)}" placeholder="${last ? fmt(last.kg) : '예: 70'}" aria-label="체중"><span>kg</span></div>
-      <div class="sh-foot"><button class="btn wide" data-act="bwsave">저장</button>${now != null ? '<button class="lnk red exdel" data-act="bwdel">이 날 체중 지우기</button>' : ''}</div>`;
+    const has = S.bwLog[sh.d] != null || S.fatLog[sh.d] != null;
+    const f = k => { const b = BODY[k], l = lastBody(k); return `<label class="bf"><small>${b.label}</small><span><input class="in" id="${k}in" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${fmt(bodyLog(k)[sh.d])}" placeholder="${l ? fmt(l.v) : b.ex}">${b.unit}</span></label>`; };
+    inner = `<div class="sh-head"><b>${sh.d === dstr() ? '오늘 몸 기록' : `${dlabel(sh.d)} 몸 기록`}</b><button class="lnk" data-act="sheetclose">닫기</button></div>
+      <div class="bfs">${f('bw')}${f('fat')}</div><p class="hint">둘 중 하나만 적어도 돼요.</p>
+      <div class="sh-foot"><button class="btn wide" data-act="bwsave">저장</button>${has ? '<button class="lnk red exdel" data-act="bwdel">이 날 기록 지우기</button>' : ''}</div>`;
+  } else if (sh.type === 'goal') {
+    const i = goalInfo(sh.k, sh.x, sh.m);
+    inner = `<div class="sh-head"><b>${esc(i.label)} 목표</b><button class="lnk" data-act="sheetclose">닫기</button></div>
+      <div class="gstep"><button data-act="goalstep" data-v="-1" aria-label="낮추기">−</button><input class="in" id="goalin" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${fmt(i.v)}" placeholder="${fmt(i.cur) || '0'}" aria-label="목표"><span>${i.unit}</span><button data-act="goalstep" data-v="1" aria-label="높이기">＋</button></div>
+      ${i.cur != null ? `<p class="hint ctr">${sh.k === 'ex' ? '지금 최고' : sh.k === 'week' ? '이번 주' : '최근'} ${fmt(i.cur)}${i.unit}</p>` : ''}
+      <div class="sh-foot"><button class="btn wide" data-act="goalsave">저장</button>${i.v != null ? '<button class="lnk red exdel" data-act="goaldel">목표 지우기</button>' : ''}</div>`;
   } else if (sh.type === 'wdetail') {
     const w = findW(sh.id);
     if (!w) { closeSheet(); return; }
@@ -763,7 +845,7 @@ const A = {
   exedit: d => {
     const x = exById(d.x), back = ui.sheet; if (!x) return;
     back.y = $('#plist').scrollTop;
-    openSheet({ type: 'newex', exId: x.id, name: x.name, part: x.part, etype: x.type, note: x.note || '', back });
+    openSheet({ type: 'newex', exId: x.id, name: x.name, part: x.part, etype: x.type, note: x.note || '', goals: { ...x.goals }, back });
   },
   newexback: () => backToPick(ui.sheet.back),
   nxpart: d => { ui.sheet.part = d.v; if (d.v === '유산소' && !ui.sheet.exId) ui.sheet.etype = 'cardio'; renderSheet(); },
@@ -771,12 +853,18 @@ const A = {
   newexsave: () => {
     const sh = ui.sheet;
     const name = (sh.name || '').trim(), note = (sh.note || '').trim();
+    const goals = {};
+    for (const [m, g] of Object.entries(sh.goals || {})) {
+      if (String(g).trim() === '') continue;
+      const v = num(g); if (v == null || v <= 0) return toast('목표는 0보다 큰 숫자로 적어주세요');
+      goals[m] = Math.round(v * 10) / 10;
+    }
     if (!name) return toast('종목 이름을 적어주세요');
     if (!sh.part) return toast('부위를 골라주세요');
     // 기록을 남기고 삭제했던 종목을 다시 만들면 예전 기록째로 되살린다
     const gone = !sh.exId && S.exercises.find(x => x.hidden && nameKey(x.name) === nameKey(name));
     if (gone) {
-      delete gone.hidden; if (note) gone.note = note; save();
+      delete gone.hidden; if (note) gone.note = note; if (Object.keys(goals).length) gone.goals = goals; save();
       const back = sh.back; back.sel.push(gone.id); back.q = ''; back.part = null;
       openSheet(back); return toast('삭제했던 종목을 지난 기록과 함께 되살렸어요');
     }
@@ -784,11 +872,11 @@ const A = {
     if (sh.exId) {
       const x = exById(sh.exId);
       if (nameKey(x.name) !== nameKey(name)) (S.seedSkip ||= []).push(nameKey(x.name));
-      x.name = name; x.part = sh.part; x.type = sh.etype; x.note = note;
+      x.name = name; x.part = sh.part; x.type = sh.etype; x.note = note; x.goals = goals;
       save(); render(); backToPick(sh.back); toast('종목을 수정했어요');
       return;
     }
-    const ex = { id: uid(), name, part: sh.part, type: sh.etype, note, custom: true };
+    const ex = { id: uid(), name, part: sh.part, type: sh.etype, note, goals, custom: true };
     S.exercises.push(ex); save(); toast('종목을 만들었어요');
     const back = sh.back; back.sel.push(ex.id); back.q = ''; back.part = null;
     openSheet(back);
@@ -826,9 +914,33 @@ const A = {
     if (!w.entries.length && !w.note && ui.view === 'today') S.workouts.splice(S.workouts.indexOf(w), 1);
     save(); render();
   },
-  bwedit: d => { openSheet({ type: 'bw', d: d.d || dstr() }); $('#bwin').focus({ preventScroll: true }); },
-  bwsave: () => { if (!saveBw(ui.sheet.d, $('#bwin').value)) return; closeSheet(); render(); },
-  bwdel: () => { if (!saveBw(ui.sheet.d, '')) return; closeSheet(); render(); },
+  bwedit: d => { openSheet({ type: 'bw', d: d.d || dstr() }); $(ui.view === 'progress' && ui.progTab === 'fat' ? '#fatin' : '#bwin').focus({ preventScroll: true }); },
+  bwsave: () => {
+    const d = ui.sheet.d, v = { bw: $('#bwin').value, fat: $('#fatin').value };
+    if (!checkBody('bw', v.bw) || !checkBody('fat', v.fat)) return;
+    const a = saveBody('bw', d, v.bw), b = saveBody('fat', d, v.fat);
+    if (!a && !b && !v.bw.trim() && !v.fat.trim()) return toast('숫자를 적어주세요');
+    closeSheet(); render(); toast('저장했어요');
+  },
+  bwdel: () => { const d = ui.sheet.d; saveBody('bw', d, ''); saveBody('fat', d, ''); closeSheet(); render(); toast('기록을 지웠어요'); },
+  goaledit: d => openSheet({ type: 'goal', k: d.k, x: d.x, m: d.m }),
+  goalstep: d => {
+    const sh = ui.sheet, i = goalInfo(sh.k, sh.x, sh.m), el = $('#goalin');
+    el.value = fmt(Math.max(i.step, (num(el.value) ?? i.cur ?? 0) + d.v * i.step));
+  },
+  goalsave: () => {
+    const sh = ui.sheet; let v = num($('#goalin').value);
+    if (v == null || v <= 0) return toast('목표 숫자를 적어주세요');
+    if (sh.k === 'ex') { v = Math.round(v * 10) / 10; (exById(sh.x).goals ||= {})[sh.m] = v; }
+    else if (sh.k === 'week') { v = Math.round(v); if (v < 1 || v > 7) return toast('1~7회 사이로 정해주세요'); S.goals.week = v; }
+    else { if (!checkBody(sh.k, String(v))) return; const l = lastBody(sh.k); S.goals[sh.k] = { v: Math.round(v * 10) / 10, from: l ? l.v : null }; }
+    save(); closeSheet(); render(); toast('목표를 정했어요');
+  },
+  goaldel: () => {
+    const sh = ui.sheet;
+    if (sh.k === 'ex') delete exById(sh.x).goals[sh.m]; else delete S.goals[sh.k];
+    save(); closeSheet(); render(); toast('목표를 지웠어요');
+  },
   progtab: d => { ui.progTab = d.v; render(); },
   exmanage: () => openSheet({ type: 'pick', manage: true, q: '', part: null, sel: [] }),
   exdelete: async () => {
@@ -930,6 +1042,7 @@ function onInput(ev) {
   const t = ev.target, d = t.dataset;
   if (t.id === 'pq') { ui.sheet.q = t.value; renderPickList(); return; }
   if (t.id === 'nxname') { ui.sheet.name = t.value; return; }
+  if (t.dataset.nxgoal) { (ui.sheet.goals ||= {})[t.dataset.nxgoal] = t.value; return; }
   if (t.id === 'nxnote') { ui.sheet.note = t.value; return; }
   if (d.f) {
     const { w, s } = ctx(d); if (!s) return;
@@ -944,9 +1057,9 @@ function onInput(ev) {
 function onChange(ev) {
   const t = ev.target;
   if (t.id === 'progex') { ui.progEx = t.value; ui.progMetric = null; render(); }
-  if (t.id === 'bw') {
-    saveBw(dstr(), t.value);
-    t.value = fmt(S.bwLog[dstr()]);
+  if (t.id === 'bw' || t.id === 'fat') {
+    if (checkBody(t.id, t.value) && saveBody(t.id, dstr(), t.value)) toast(t.value.trim() ? '저장했어요' : '기록을 지웠어요');
+    t.value = fmt(bodyLog(t.id)[dstr()]);
     const h = $('#bwlast'); if (h) h.textContent = bwLastText();
     return;
   }
@@ -1131,13 +1244,15 @@ function demoData(weeks) {
     }
     workouts.push(w);
   }
-  const bwLog = {};
+  const bwLog = {}, fatLog = {};
   for (let di = 0; di < weeks * 7; di += 2) {
     const d = new Date(start); d.setDate(d.getDate() + di);
     bwLog[dstr(d)] = Math.round((74 - 3 * (di / 119) + Math.sin(di * 1.7) * 0.4) * 10) / 10;
+    if (di % 6 === 0) fatLog[dstr(d)] = Math.round((20 - 3 * (di / 119) + Math.sin(di) * 0.3) * 10) / 10;
   }
+  exercises.find(x => x.name === '벤치프레스').goals = { '1rm': 110 };
   const routines = Object.entries(PLAN).map(([name, list]) => ({ id: uid(), name, exIds: list.map(([n]) => id(n)) }));
-  return { v: 1, exercises, workouts, routines, dayMarks, since: dstr(start), seedV: SEED_V, settings: { rest: 90, restDays: [0, 3, 5] }, bwLog, lastBackup: Date.now() };
+  return { v: 1, exercises, workouts, routines, dayMarks, since: dstr(start), seedV: SEED_V, settings: { rest: 90, restDays: [0, 3, 5] }, bwLog, fatLog, goals: { bw: { v: 68, from: 74 }, fat: { v: 15, from: 20 }, week: 4 }, lastBackup: Date.now() };
 }
 
 /* ---------- 화면 켜두기 (Wake Lock) ---------- */

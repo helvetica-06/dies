@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.31.0';
+const VERSION = '1.32.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -110,13 +110,15 @@ const e1rm = (w, r) => (!w || !r ? 0 : r === 1 ? w : w * (1 + r / 30));
 let S;
 const ui = { calMonth: null, histMonth: null, histPart: null, histBy: 'part', histVal: 'vol', histEx: null, histMore: false, view: 'today', editId: null, routineId: null, open: new Set(), progEx: null, progMetric: null, sheet: null };
 
+const kp = { el: null, from: '', fresh: false }; // 숫자 키패드가 열려 있는 칸
 const DEMO = (new URLSearchParams(location.search).get('demo') || '').toLowerCase();
 const nameKey = n => n.toLowerCase().replace(/\s/g, '');
 /** 기본 목록에 새로 생긴 종목을 기존 데이터에 추가한다. 이름이 같은 종목과 기록은 건드리지 않는다. */
+/* 규칙: 업데이트는 새 기본 종목을 '추가'만 한다. 사용자가 만들거나 고친 종목·루틴·기록은 바꾸거나 지우지 않는다. */
 function syncSeed() {
   if (S.seedV === SEED_V) return false;
   // v4: '시티드 케이블 로우'는 머신의 '시티드 로우'가 됐다. 같은 종목을 고치는 거라 기록·루틴이 이어진다
-  const row = (S.seedV || 0) < 4 && S.exercises.find(x => nameKey(x.name) === '시티드케이블로우');
+  const row = (S.seedV || 0) < 4 && S.exercises.find(x => !x.custom && nameKey(x.name) === '시티드케이블로우');
   if (row && !S.exercises.some(x => nameKey(x.name) === '시티드로우')) { row.name = '시티드 로우'; row.equip = '머신'; }
   // 이름을 고친 기본 종목(seedSkip)은 원래 이름으로 다시 넣지 않는다
   const have = new Set([...S.exercises.map(x => nameKey(x.name)), ...(S.seedSkip || [])]);
@@ -126,8 +128,10 @@ function syncSeed() {
 }
 function load() {
   if (DEMO) { S = demoData(DEMO_WEEKS[DEMO] || 1); return; }
-  try { S = JSON.parse(localStorage.getItem(KEY)); } catch { S = null; }
+  const raw = localStorage.getItem(KEY);
+  try { S = JSON.parse(raw); } catch { S = null; }
   if (!S || !Array.isArray(S.exercises)) {
+    if (raw) localStorage.setItem(KEY + '.broken', raw); // 읽지 못한 기록은 덮어쓰지 않고 따로 남겨둔다
     S = { v: 1, exercises: SEED.map(([name, part, type]) => ({ id: uid(), name, part, type })), workouts: [], routines: [], settings: { rest: 90 }, lastBackup: null };
     save();
   }
@@ -287,6 +291,7 @@ const scroller = () => document.getElementById('view');
 /** 화면을 다시 그리기 전에 입력 중인 칸에서 포커스를 뺀다.
     (포커스된 칸이 지워지면 iOS가 키보드를 띄운 채 스크롤 위치를 잃어 빈 화면이 된다) */
 function releaseFocus() {
+  padClose();
   const a = document.activeElement;
   if (a && a !== document.body && $('#view').contains(a)) a.blur();
 }
@@ -512,7 +517,7 @@ function bwNote(ex, w) {
 function rowHTML(w, e, ex, s, i, p) {
   const ids = `data-w="${w.id}" data-e="${e.id}" data-s="${s.id}"`;
   const ph = f => (pastVal(p, f) != null ? fmt(pastVal(p, f)) : ex.type === 'bodyweight' && f === 'w' ? '-' : '');
-  const inp = f => `<input class="in" ${ids} data-f="${f}" inputmode="${f === 'r' || f === 'rr' ? 'numeric' : 'decimal'}" enterkeyhint="done" autocomplete="off" value="${fmt(s[f])}" placeholder="${ph(f)}" aria-label="세트 ${i + 1} ${heads[fs.indexOf(f)]}">`;
+  const inp = f => `<input class="in" ${ids} data-f="${f}" ${numAttr(f === 'r' || f === 'rr')} enterkeyhint="done" autocomplete="off" value="${fmt(s[f])}" placeholder="${ph(f)}" aria-label="세트 ${i + 1} ${heads[fs.indexOf(f)]}">`;
   const open = ui.open.has(s.id);
   const tag = s.rpe != null || s.note ? `<em>${s.rpe != null ? '@' + fmt(s.rpe) : ''}${s.note ? '✎' : ''}</em>` : '';
   const fs = fieldsOf(ex), heads = headOf(ex), uni = isUni(ex) ? ' uni' : '';
@@ -522,7 +527,7 @@ function rowHTML(w, e, ex, s, i, p) {
     <button class="chk" data-act="done" ${ids} aria-label="세트 완료">✓</button></div>`;
   (s.drops || []).forEach((q, j) => {
     const pq = p && partsOf(p)[j + 1], g = `${ids} data-g="${q.id}"`;
-    const di = (f, k) => `<input class="in" ${g} data-f="${f}" inputmode="${f === 'r' || f === 'rr' ? 'numeric' : 'decimal'}" enterkeyhint="done" autocomplete="off" value="${fmt(q[f])}" placeholder="${pastVal(pq, f) != null ? fmt(pastVal(pq, f)) : ''}" aria-label="드롭 ${j + 1} ${heads[k]}">`;
+    const di = (f, k) => `<input class="in" ${g} data-f="${f}" ${numAttr(f === 'r' || f === 'rr')} enterkeyhint="done" autocomplete="off" value="${fmt(q[f])}" placeholder="${pastVal(pq, f) != null ? fmt(pastVal(pq, f)) : ''}" aria-label="드롭 ${j + 1} ${heads[k]}">`;
     h += `<div class="set drop${uni}${s.done ? ' done' : ''}"><span class="arr" aria-hidden="true">↳</span>${fs.map(di).join('')}<button class="dropx" data-act="dropdel" ${g} aria-label="드롭 ${j + 1} 지우기">✕</button></div>`;
   });
   if (open) {
@@ -946,7 +951,7 @@ function viewSettings() {
   <div class="lbl">목표</div>
   <section class="card list goals">${goalList()}<button class="li" data-act="exmanage"><span>＋ 종목 목표</span><span>종목 고르기 ›</span></button></section>
   <div class="lbl">오늘 체중 · 체지방률</div>
-  <section class="card"><div class="bwrow"><input class="in" id="bw" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${fmt(S.bwLog[dstr()])}" placeholder="${lastBw() ? fmt(lastBw().kg) : '예: 70'}" aria-label="오늘 체중"><span>kg</span><input class="in" id="fat" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${fmt(S.fatLog[dstr()])}" placeholder="${lastBody('fat') ? fmt(lastBody('fat').v) : '예: 18'}" aria-label="오늘 체지방률"><span>%</span></div>
+  <section class="card"><div class="bwrow"><input class="in" id="bw" ${numAttr()} enterkeyhint="done" autocomplete="off" value="${fmt(S.bwLog[dstr()])}" placeholder="${lastBw() ? fmt(lastBw().kg) : '예: 70'}" aria-label="오늘 체중"><span>kg</span><input class="in" id="fat" ${numAttr()} enterkeyhint="done" autocomplete="off" value="${fmt(S.fatLog[dstr()])}" placeholder="${lastBody('fat') ? fmt(lastBody('fat').v) : '예: 18'}" aria-label="오늘 체지방률"><span>%</span></div>
   <p class="hint" id="bwlast">${bwLastText()}</p>
   <p class="hint">체중은 볼륨 계산에 써요. 딥스·풀업·친업은 '체중 + 추가 중량', 어시스트 종목은 '체중 − 보조 무게'로 계산해요. 지난 운동은 그때 체중으로 계산돼요.</p></section>
   <div class="lbl">휴식 타이머</div>
@@ -954,6 +959,7 @@ function viewSettings() {
   <p class="hint">세트 완료(✓)를 누르면 자동으로 시작돼요.</p>
   <div class="row-t"><div><b>휴식 중 화면 켜두기</b><small>타이머가 도는 동안 화면이 꺼지지 않게 해서, 끝날 때 소리가 확실히 나요. 타이머가 끝나면 다시 원래대로 꺼져요.</small></div>
     <button class="sw${keepAwake() ? ' on' : ''}" data-act="awaketoggle" role="switch" aria-checked="${keepAwake()}" aria-label="휴식 중 화면 켜두기"><i></i></button></div>
+  <button class="btn wide ghost" data-act="beeptest">알림음 시험하기</button>
   <p class="hint">무음 모드에서는 소리가 나지 않아요. 앱을 나가 있으면 소리가 안 나고, 돌아오면 '휴식 끝'이 보여요.</p>
   </section>
   <div class="lbl">백업</div>
@@ -984,7 +990,10 @@ let shownSheet = null; // 같은 창을 다시 그릴 때는 올라오는 효과
 function renderSheet() {
   const el = $('#sheet');
   const sh = ui.sheet;
-  el.classList.toggle('still', !!sh && shownSheet === sh); shownSheet = sh;
+  if (kp.el && el.contains(kp.el)) padClose();
+  const same = !!sh && shownSheet === sh, keepY = same && $('.fbody', el) ? $('.fbody', el).scrollTop : 0;
+  el.classList.toggle('still', same); shownSheet = sh;
+  if (keepY) setTimeout(() => { const b = $('.fbody', el); if (b) b.scrollTop = keepY; }, 0);
   if (!sh) { el.hidden = true; el.innerHTML = ''; document.body.classList.remove('locked'); return; }
   el.hidden = false; document.body.classList.add('locked');
   let inner = '';
@@ -997,18 +1006,18 @@ function renderSheet() {
       ${sh.manage ? '' : '<div class="sh-foot"><button class="btn wide" id="padd" data-act="pickadd"></button></div>'}`;
   } else if (sh.type === 'newex') {
     inner = `<div class="sh-head"><button class="lnk" data-act="newexback">‹ 뒤로</button><b>${sh.exId ? '종목 수정' : '새 종목'}</b><span></span></div>
-      <input class="search" id="nxname" placeholder="종목 이름" value="${esc(sh.name)}" autocomplete="off">
+      <div class="fbody"><input class="search" id="nxname" placeholder="종목 이름" value="${esc(sh.name)}" autocomplete="off">
       <div class="lbl">부위</div><div class="chips">${PARTS.map(p => `<button class="chip${sh.part === p ? ' on' : ''}" data-act="nxpart" data-v="${p}">${p}</button>`).join('')}</div>
       ${SUBS[sh.part] ? [['m', '주로 쓰는 곳'], ['a', '보조로 쓰는 곳']].map(([k, l]) => `<div class="lbl">${l} (선택)</div><div class="chips">${Object.keys(SUBS[sh.part]).map(x => `<button class="chip${sh.sub[k].includes(x) ? ' on' : ''}" data-act="nxsub" data-k="${k}" data-v="${x}" aria-pressed="${sh.sub[k].includes(x)}">${x}</button>`).join('')}</div>`).join('') : ''}
       ${sh.etype === 'cardio' ? '' : `<div class="lbl">기구</div><div class="chips">${EQUIPS.map(q => `<button class="chip${sh.equip === q ? ' on' : ''}" data-act="nxequip" data-v="${q}">${q}</button>`).join('')}</div>`}
       <div class="lbl">기록 방식</div><div class="chips">${Object.entries(TYPES).map(([k, l]) => `<button class="chip${sh.etype === k ? ' on' : ''}" data-act="nxtype" data-v="${k}" ${typeLocked(sh, k) ? 'disabled' : ''}>${l}</button>`).join('')}</div>
       ${sh.exId && hasRecord(sh.exId) ? `<p class="hint">지난 기록의 숫자는 그대로 있고, 새 기록 방식으로 다시 계산돼요. 이미 기록이 있어서 ${exById(sh.exId).type === 'cardio' ? '유산소를 다른 방식으로는' : '유산소로는'} 바꿀 수 없어요.</p>` : ''}
-      <div class="lbl">목표 (선택)</div><div class="bfs">${goalFields(sh.etype).map(([m, l, u]) => `<label class="bf"><small>${l}</small><span><input class="in" data-nxgoal="${m}" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${esc((sh.goals || {})[m] ?? '')}">${u}</span></label>`).join('')}</div>
-      <div class="lbl">메모</div><textarea class="memo exmemo" id="nxnote" rows="3" placeholder="예: 의자 4칸, 팔꿈치 모으기">${esc(sh.note || '')}</textarea>
+      <div class="lbl">목표 (선택)</div><div class="bfs">${goalFields(sh.etype).map(([m, l, u]) => `<label class="bf"><small>${l}</small><span><input class="in" data-nxgoal="${m}" ${numAttr()} enterkeyhint="done" autocomplete="off" value="${esc((sh.goals || {})[m] ?? '')}">${u}</span></label>`).join('')}</div>
+      <div class="lbl">메모</div><textarea class="memo exmemo" id="nxnote" rows="3" placeholder="예: 의자 4칸, 팔꿈치 모으기">${esc(sh.note || '')}</textarea></div>
       <div class="sh-foot"><button class="btn wide" data-act="newexsave">${sh.exId ? '저장' : '만들기'}</button>${sh.exId ? '<button class="lnk red exdel" data-act="exdelete">종목 삭제</button>' : ''}</div>`;
   } else if (sh.type === 'bw') {
     const has = S.bwLog[sh.d] != null || S.fatLog[sh.d] != null;
-    const f = k => { const b = BODY[k], l = lastBody(k); return `<label class="bf"><small>${b.label}</small><span><input class="in" id="${k}in" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${fmt(bodyLog(k)[sh.d])}" placeholder="${l ? fmt(l.v) : b.ex}">${b.unit}</span></label>`; };
+    const f = k => { const b = BODY[k], l = lastBody(k); return `<label class="bf"><small>${b.label}</small><span><input class="in" id="${k}in" ${numAttr()} enterkeyhint="done" autocomplete="off" value="${fmt(bodyLog(k)[sh.d])}" placeholder="${l ? fmt(l.v) : b.ex}">${b.unit}</span></label>`; };
     inner = `<div class="sh-head"><b>${sh.d === dstr() ? '오늘 몸 기록' : `${dlabel(sh.d)} 몸 기록`}</b><button class="lnk" data-act="sheetclose">닫기</button></div>
       <div class="bfs">${f('bw')}${f('fat')}</div><p class="hint">둘 중 하나만 적어도 돼요.</p>
       <div class="sh-foot"><button class="btn wide" data-act="bwsave">저장</button>${has ? '<button class="lnk red exdel" data-act="bwdel">이 날 기록 지우기</button>' : ''}</div>`;
@@ -1020,7 +1029,7 @@ function renderSheet() {
   } else if (sh.type === 'goal') {
     const i = goalInfo(sh.k, sh.x, sh.m);
     inner = `<div class="sh-head"><b>${esc(i.label)} 목표</b><button class="lnk" data-act="sheetclose">닫기</button></div>
-      <div class="gstep"><button data-act="goalstep" data-v="-1" aria-label="낮추기">−</button><input class="in" id="goalin" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${fmt(i.v)}" placeholder="${fmt(i.cur) || '0'}" aria-label="목표"><span>${i.unit}</span><button data-act="goalstep" data-v="1" aria-label="높이기">＋</button></div>
+      <div class="gstep"><button data-act="goalstep" data-v="-1" aria-label="낮추기">−</button><input class="in" id="goalin" ${numAttr()} enterkeyhint="done" autocomplete="off" value="${fmt(i.v)}" placeholder="${fmt(i.cur) || '0'}" aria-label="목표"><span>${i.unit}</span><button data-act="goalstep" data-v="1" aria-label="높이기">＋</button></div>
       ${i.cur != null ? `<p class="hint ctr">${sh.k === 'ex' ? '지금 최고' : sh.k === 'week' ? '이번 주' : '최근'} ${fmt(i.cur)}${i.unit}</p>` : ''}
       <div class="sh-foot"><button class="btn wide" data-act="goalsave">저장</button>${i.v != null ? '<button class="lnk red exdel" data-act="goaldel">목표 지우기</button>' : ''}</div>`;
   } else if (sh.type === 'wdetail') {
@@ -1204,16 +1213,16 @@ const A = {
       const idx = e.sets.indexOf(s);
       const p = ps[idx] || ps[ps.length - 1];
       for (const f of fieldsOf(ex)) if (s[f] == null && pastVal(p, f) != null) s[f] = pastVal(p, f);
-      if (!hasVal(s)) { const inp = document.querySelector(`input[data-s="${s.id}"]`); inp && inp.focus(); return toast('값을 먼저 입력하세요'); }
+      if (!hasVal(s)) { const inp = document.querySelector(`input[data-s="${s.id}"]`); focusIn(inp); return toast('값을 먼저 입력하세요'); }
       for (const [j, q] of (s.drops || []).entries()) {
         const pq = p && partsOf(p)[j + 1];
         for (const f of fieldsOf(ex)) if (q[f] == null && pastVal(pq, f) != null) q[f] = pastVal(pq, f);
-        if (!hasVal(q)) { save(); const i = document.querySelector(`input[data-g="${q.id}"]`); i && i.focus(); return toast('드롭 무게와 횟수를 적거나 ✕로 지워주세요'); }
+        if (!hasVal(q)) { save(); const i = document.querySelector(`input[data-g="${q.id}"]`); focusIn(i); return toast('드롭 무게와 횟수를 적거나 ✕로 지워주세요'); }
       }
       if (isUni(ex)) for (const q of [s, ...(s.drops || [])]) {
         const f = q.r == null ? 'r' : q.rr == null ? 'rr' : null; if (!f) continue;
         save(); render();
-        const i = document.querySelector(`input[data-s="${s.id}"]${q === s ? ':not([data-g])' : `[data-g="${q.id}"]`}[data-f="${f}"]`); i && i.focus({ preventScroll: true });
+        const i = document.querySelector(`input[data-s="${s.id}"]${q === s ? ':not([data-g])' : `[data-g="${q.id}"]`}[data-f="${f}"]`); focusIn(i);
         return toast(`${f === 'r' ? '왼쪽' : '오른쪽'} 횟수도 적어주세요. 안 했으면 0`);
       }
       s.done = true;
@@ -1232,7 +1241,7 @@ const A = {
   dropadd: d => {
     const { s } = ctx(d), q = { id: uid(), w: null, r: null };
     (s.drops ||= []).push(q); ui.open.delete(s.id); save(); render();
-    const i = document.querySelector(`input[data-g="${q.id}"]`); if (i) i.focus({ preventScroll: true });
+    const i = document.querySelector(`input[data-g="${q.id}"]`); focusIn(i);
   },
   dropdel: d => { const { s } = ctx(d); s.drops = s.drops.filter(q => q.id !== d.g); if (!s.drops.length) delete s.drops; save(); render(); },
   exnote: d => openSheet({ type: 'exnote', id: d.x }),
@@ -1245,7 +1254,7 @@ const A = {
     if (!w.entries.length && !w.note && ui.view === 'today') S.workouts.splice(S.workouts.indexOf(w), 1);
     save(); render();
   },
-  bwedit: d => { openSheet({ type: 'bw', d: d.d || dstr() }); $(ui.view === 'progress' && ui.progTab === 'fat' ? '#fatin' : '#bwin').focus({ preventScroll: true }); },
+  bwedit: d => { openSheet({ type: 'bw', d: d.d || dstr() }); focusIn($(ui.view === 'progress' && ui.progTab === 'fat' ? '#fatin' : '#bwin')); },
   bwsave: () => {
     const d = ui.sheet.d, v = { bw: $('#bwin').value, fat: $('#fatin').value };
     if (!checkBody('bw', v.bw) || !checkBody('fat', v.fat)) return;
@@ -1368,6 +1377,7 @@ const A = {
   },
   tadj: d => adjRest(Number(d.v)),
   tclose: () => stopRest(),
+  beeptest: () => { toast('3초 뒤에 울려요'); setTimeout(async () => { if (!await beep()) toast(`소리를 켜지 못했어요 (${AC ? AC.state : '없음'})`); }, 3000); },
   awaketoggle: () => { S.settings.keepAwake = !keepAwake(); save(); render(); if (!keepAwake()) releaseWake(); },
 };
 
@@ -1408,6 +1418,67 @@ function onChange(ev) {
   if (t.dataset.f === 'note') { const { ex, s, e } = ctx(t.dataset); const b = s && document.querySelector(`.sn[data-s="${s.id}"]`); if (b) b.innerHTML = `${e.sets.indexOf(s) + 1}${s.rpe != null || s.note ? `<em>${s.rpe != null ? '@' + fmt(s.rpe) : ''}${s.note ? '✎' : ''}</em>` : ''}`; void ex; }
 }
 
+/* ---------- 숫자 키패드 ----------
+   아이폰 기본 키패드는 웹앱이 ✓ 동작이나 소수점 버튼 모양을 바꿀 수 없어서, 터치 기기에서는 직접 만든 키패드를 쓴다.
+   칸은 readonly라 기본 키보드가 뜨지 않고, 값은 예전과 같은 input/change 이벤트로 전달한다. */
+const PAD_ON = navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches;
+function numAttr(int) { return PAD_ON ? `readonly data-pad="${int ? 'int' : 'dec'}" inputmode="none"` : `inputmode="${int ? 'numeric' : 'decimal'}"`; }
+const focusIn = i => { if (!i) return; if (i.dataset.pad) padOpen(i); else i.focus({ preventScroll: true }); };
+const padAll = () => [...(ui.sheet ? $('#sheet') : $('#view')).querySelectorAll('[data-pad]')];
+/** 같은 세트(드롭 줄은 그 줄)의 다음 칸. 없으면 null */
+function padNext() {
+  const d = kp.el.dataset, row = d.s && padAll().filter(x => x.dataset.s === d.s && x.dataset.g === d.g);
+  return row ? row[row.indexOf(kp.el) + 1] || null : null;
+}
+function padOpen(i) {
+  if (kp.el === i) return;
+  padClose(true);
+  const box = $('#pad'), root = document.documentElement;
+  // fresh: 처음 누르는 숫자가 원래 값을 대신한다
+  Object.assign(kp, { el: i, from: i.value, fresh: true });
+  i.classList.add('padon'); i.classList.toggle('fresh', !!i.value);
+  const all = padAll(), at = all.indexOf(i), next = padNext();
+  const key = (k, l, c = '', x = '') => `<button type="button" data-k="${k}" class="${c}" ${x}>${l}</button>`;
+  box.innerHTML = `<div class="ptop">${key('up', '<svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg>', 'nav', `aria-label="이전 칸" ${at < 1 ? 'disabled' : ''}`)}${key('down', '<svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg>', 'nav', `aria-label="다음 칸" ${at >= all.length - 1 ? 'disabled' : ''}`)}
+    <span>${esc(i.getAttribute('aria-label') || '')}</span>${key('ok', `${next ? '다음 ' : ''}<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`, 'ok', `aria-label="${next ? '다음 칸으로' : '입력 끝내기'}"`)}</div>
+    <div class="pkeys">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => key(n, n)).join('')}${key('.', '<b class="dot"></b>', '', `aria-label="소수점" ${i.dataset.pad === 'int' ? 'disabled' : ''}`)}${key(0, 0)}${key('del', '<svg viewBox="0 0 24 24"><path d="M8 5h12v14H8l-6-7zM11.5 9.5l5 5M16.5 9.5l-5 5"/></svg>', '', 'aria-label="지우기"')}</div>`;
+  box.hidden = false; root.classList.add('pad-open'); root.style.setProperty('--padh', `${box.offsetHeight}px`);
+  // 키패드나 위쪽 줄에 가려지면 보이는 곳으로 옮긴다
+  const r = i.getBoundingClientRect(), sc = i.closest('.fbody, #view');
+  if (sc) { const b = sc.getBoundingClientRect(); if (r.top < b.top + 60 || r.bottom > b.bottom - 76) sc.scrollTop += r.top - b.top - (b.height - r.height) / 2; } // scrollIntoView는 앱 틀까지 밀 수 있어 쓰지 않는다
+}
+function padClose(moving) {
+  const i = kp.el; if (!i) return;
+  kp.el = null;
+  i.classList.remove('padon', 'fresh');
+  if (i.value !== kp.from) i.dispatchEvent(new Event('change', { bubbles: true }));
+  if (moving) return;
+  $('#pad').hidden = true; document.documentElement.classList.remove('pad-open');
+  setTimeout(tryUpdateReload, 400);
+}
+function padKey(k) {
+  const i = kp.el; if (!i) return;
+  if (k === 'ok') { const n = padNext(); return n ? padOpen(n) : padClose(); }
+  if (k === 'up' || k === 'down') { const all = padAll(), n = all[all.indexOf(i) + (k === 'up' ? -1 : 1)]; return n && padOpen(n); }
+  let v = i.value;
+  if (k === 'del') v = v.slice(0, -1);
+  else {
+    if (kp.fresh) v = '';
+    if (k === '.') { if (v.includes('.')) return; v = (v || '0') + '.'; }
+    else v = v === '0' ? k : v + k;
+    if (v.length > 6) return;
+  }
+  kp.fresh = false; i.classList.remove('fresh');
+  i.value = v; i.dispatchEvent(new Event('input', { bubbles: true }));
+}
+$('#pad').addEventListener('click', ev => { ev.stopPropagation(); const b = ev.target.closest('[data-k]'); if (b && !b.disabled) padKey(b.dataset.k); });
+document.addEventListener('mousedown', ev => { if (ev.target.closest('[data-pad]')) ev.preventDefault(); });
+document.addEventListener('click', ev => {
+  if ($('#pad').contains(ev.target)) return;
+  const i = ev.target.closest('[data-pad]') || (ev.target.closest('label') || document.createElement('i')).querySelector('[data-pad]');
+  if (i) { ev.preventDefault(); padOpen(i); } else padClose();
+}, true);
+
 /* ---------- backup ---------- */
 async function exportBackup() {
   const body = JSON.stringify({ app: 'Dies', version: VERSION, exportedAt: new Date().toISOString(), data: S });
@@ -1444,24 +1515,36 @@ async function importBackup(file) {
 /* ---------- rest timer ---------- */
 const T = { end: 0, total: 0, iv: null, doneAt: 0 };
 let AC;
+/** 소리 잠금 풀기. iOS는 손가락을 '뗄 때'(touchend·click)만 소리를 허락하고 누르는 순간(pointerdown)은 인정하지 않는다.
+ *  앱을 나갔다 오면 소리 장치가 멈춘 채 '켜짐'으로 보이는 iOS 버그가 있어, 돌아온 뒤 첫 터치에서 새로 만든다. */
+let acStale = false;
 function unlockAudio() {
   try {
-    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
-    if (AC.state === 'suspended') AC.resume();
+    if (AC && (acStale || AC.state === 'closed' || AC.state === 'interrupted')) { AC.close().catch(() => {}); AC = null; }
+    acStale = false;
+    if (!AC) {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      const q = AC.createBufferSource(); q.buffer = AC.createBuffer(1, 1, 22050); q.connect(AC.destination); q.start(0); // 무음 한 번
+    }
+    if (AC.state !== 'running') AC.resume().catch(() => {});
   } catch { /* 소리 없이 진행 */ }
 }
-function beep() {
-  if (!AC) return;
-  const t0 = AC.currentTime;
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') acStale = true; });
+async function beep() {
+  if (!AC) return false;
+  if (AC.state !== 'running') { try { await Promise.race([AC.resume(), new Promise(r => setTimeout(r, 800))]); } catch { /* 아래에서 확인 */ } }
+  if (AC.state !== 'running') return false;
+  const t0 = AC.currentTime + 0.05;
   [0, 0.28, 0.56, 1.2, 1.48, 1.76].forEach((dt, i) => {
     const o = AC.createOscillator(), g = AC.createGain();
-    o.frequency.value = i % 3 === 2 ? 1320 : 880;
+    o.type = 'triangle'; o.frequency.value = i % 3 === 2 ? 1320 : 880;
     g.gain.setValueAtTime(0.0001, t0 + dt);
-    g.gain.exponentialRampToValueAtTime(0.6, t0 + dt + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.22);
+    g.gain.exponentialRampToValueAtTime(0.95, t0 + dt + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.24);
     o.connect(g); g.connect(AC.destination);
-    o.start(t0 + dt); o.stop(t0 + dt + 0.25);
+    o.start(t0 + dt); o.stop(t0 + dt + 0.26);
   });
+  return true;
 }
 function startRest(sec, end) {
   T.total = sec; T.end = end || Date.now() + sec * 1000; T.doneAt = 0;
@@ -1622,7 +1705,7 @@ setInterval(() => { const el = document.getElementById('elapsed'); if (el) el.te
 let updateReady = false;
 function busy() {
   const a = document.activeElement;
-  return !!ui.sheet || (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT'));
+  return !!ui.sheet || !!kp.el || (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT'));
 }
 function tryUpdateReload() {
   if (!updateReady || busy()) return;
@@ -1688,7 +1771,7 @@ function fitScreen() {
   const root = document.documentElement;
   const portrait = innerHeight >= innerWidth;
   const full = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
-  const shortWindow = STANDALONE && /iP(hone|od|ad)/.test(navigator.userAgent) && full - innerHeight > 30;
+  const shortWindow = STANDALONE && /iP(hone|od|ad)/.test(navigator.userAgent) && full - innerHeight > 30 && safeInsets().t > 0; // 여백 위가 0이면 상태 표시줄 아래에서 시작하는 정상 창
   if (shortWindow) root.style.setProperty('--sb', '0px'); else root.style.removeProperty('--sb');
   root.classList.toggle('short-win', shortWindow);
 }
@@ -1728,12 +1811,12 @@ restoreRest();
 document.addEventListener('click', onClick);
 document.addEventListener('input', onInput);
 document.addEventListener('change', onChange);
-document.addEventListener('pointerdown', unlockAudio, { passive: true });
+['touchend', 'click', 'keydown'].forEach(t => document.addEventListener(t, unlockAudio, { capture: true, passive: true }));
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     tick();
     // 자정을 넘겨 다시 열면 오늘 화면을 새 날짜로
-    if (ui.view === 'today' && !$('#view').contains(document.activeElement)) render();
+    if (ui.view === 'today' && !kp.el && !$('#view').contains(document.activeElement)) render();
   }
 });
 new MutationObserver(() => { if (ui.view === 'settings') checkPersist(); }).observe($('#view'), { childList: true });

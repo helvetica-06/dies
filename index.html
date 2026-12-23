@@ -9,7 +9,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Dies">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- black-translucent는 쓰지 않는다: iOS가 창을 상태 표시줄만큼 짧게 잘라 화면 아래에 못 쓰는 띠가 생긴다 -->
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
@@ -21,6 +22,7 @@
 <div id="timer" class="timer" hidden></div>
 <nav id="tabs"></nav>
 <div id="sheet" hidden></div>
+<div id="pad" hidden></div>
 <div id="toast" role="status"></div>
 <script src="app.js"></script>
 </body>

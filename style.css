@@ -441,3 +441,28 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .pw li b { margin-left: auto; white-space: nowrap; }
 .pw li.zero { color: var(--mut); }
 .pw li.zero i { opacity: .35; }
+
+/* 종목 추가·수정 창: 가운데만 스크롤하고 아래 버튼은 항상 보인다 */
+.fbody { flex: 0 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; margin: 0 -16px; padding: 0 16px 6px; }
+.sheet > .fbody { flex-shrink: 1; }
+/* 창이 열려 있는 동안 화면 아래 남는 띠도 창과 같은 색으로 */
+html:has(body.locked) { background: var(--card); }
+
+/* 숫자 키패드 */
+#pad { flex-shrink: 0; position: relative; z-index: 45; background: #1c1f23; border-top: 1px solid var(--line); padding: 8px 8px calc(var(--sb) + 8px); }
+.pad-open #tabs { display: none; }
+.pad-open #sheet { bottom: var(--padh); }
+.pad-open .timer { bottom: calc(var(--padh) + 10px); }
+.ptop { display: flex; align-items: center; gap: 6px; max-width: 528px; margin: 0 auto 8px; }
+.ptop span { flex: 1; min-width: 0; text-align: center; font-size: 13px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pad button { display: flex; align-items: center; justify-content: center; border-radius: 12px; background: #33383f; font-size: 24px; font-weight: 600; touch-action: manipulation; }
+#pad button:active { background: #4a515a; }
+#pad .ptop button { height: 44px; min-width: 48px; }
+#pad .ptop .ok { min-width: 88px; padding: 0 14px; gap: 6px; background: var(--ac); color: #111; font-size: 15px; font-weight: 700; }
+#pad svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.pkeys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; max-width: 528px; margin: 0 auto; }
+.pkeys button { height: 50px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.in.padon { border-color: var(--ac); }
+.in.padon.fresh { background: rgba(198, 242, 78, .28); }
+[data-pad] { cursor: pointer; -webkit-user-select: none; user-select: none; }

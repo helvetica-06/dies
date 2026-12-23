@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.27.0';
+const VERSION = '1.28.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -60,7 +60,7 @@ const e1rm = (w, r) => (!w || !r ? 0 : r === 1 ? w : w * (1 + r / 30));
 
 /* ---------- state ---------- */
 let S;
-const ui = { calMonth: null, histMonth: null, histPart: null, view: 'today', editId: null, routineId: null, open: new Set(), progEx: null, progMetric: null, sheet: null };
+const ui = { calMonth: null, histMonth: null, histPart: null, histBy: 'part', histEx: null, histMore: false, view: 'today', editId: null, routineId: null, open: new Set(), progEx: null, progMetric: null, sheet: null };
 
 const DEMO = (new URLSearchParams(location.search).get('demo') || '').toLowerCase();
 const nameKey = n => n.toLowerCase().replace(/\s/g, '');
@@ -464,21 +464,38 @@ function viewHistory() {
   const cur = dstr().slice(0, 7), first = ws[ws.length - 1].date.slice(0, 7), last = ws[0].date > dstr() ? ws[0].date.slice(0, 7) : cur;
   let ym = ui.histMonth || cur; if (ym < first) ym = first; if (ym > last) ym = last;
   const mws = ws.filter(w => w.date.startsWith(ym)), part = ui.histPart;
-  const list = part ? mws.filter(w => partsIn(w).includes(part)) : mws;
+  const hex = ui.histEx && exById(ui.histEx), did = w => w.entries.some(e => e.exId === ui.histEx && e.sets.some(hasVal));
+  const list = hex ? mws.filter(did) : part ? mws.filter(w => partsIn(w).includes(part)) : mws, picked = hex ? hex.name : part;
   h += monthChart(ym, mws, first, last);
-  h += `<div class="lbl hlbl"><span>${part ? `${part} · ${list.length}번` : '운동한 날'}</span><span>지금까지 ${new Set(ws.filter(logged).map(w => w.date)).size}일</span></div>`;
-  return h + (list.map(workoutCard).join('') || `<div class="empty sm">${part ? `이 달에는 ${part} 운동이 없어요` : '이 달에는 기록이 없어요'}</div>`);
+  h += `<div class="lbl hlbl"><span>${picked ? `${esc(picked)} · ${list.length}번` : '운동한 날'}</span><span>지금까지 ${new Set(ws.filter(logged).map(w => w.date)).size}일</span></div>`;
+  return h + (list.map(workoutCard).join('') || `<div class="empty sm">${picked ? `이 달에는 ${esc(picked)} 기록이 없어요` : '이 달에는 기록이 없어요'}</div>`);
 }
 
 const addMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number); return dstr(new Date(y, m - 1 + n, 1)).slice(0, 7); };
-function volByPart(ws) {
+function volBy(ws, key) {
   const o = {};
   for (const w of ws) for (const e of w.entries) {
     const ex = exById(e.exId); if (!ex) continue;
     const v = e.sets.filter(hasVal).reduce((a, s) => a + volOf(ex, s, w), 0);
-    if (v) o[ex.part] = (o[ex.part] || 0) + v;
+    if (v) o[key(ex)] = (o[key(ex)] || 0) + v;
   }
   return o;
+}
+const volByPart = ws => volBy(ws, ex => ex.part);
+const kgText = v => `${Math.round(v || 0).toLocaleString()}kg`;
+const diffText = (a, b, vs) => { const d = Math.round((a || 0) - (b || 0)); return `${vs}보다 ${d < 0 ? '−' : '+'}${Math.abs(d).toLocaleString()}kg`; };
+/** 종목별: 볼륨이 큰 순서로 가로 막대. 처음에는 7개만 보여준다 */
+function exBars(mws, pws, hasPast, vs) {
+  const a = volBy(mws, ex => ex.id), b = volBy(pws, ex => ex.id), top = 7;
+  const all = Object.keys(a).sort((x, y) => a[y] - a[x]);
+  if (!all.length) return '<div class="empty sm">이 달에는 볼륨 기록이 없어요</div>';
+  let ids = ui.histMore ? all : all.slice(0, top);
+  if (ui.histEx && a[ui.histEx] && !ids.includes(ui.histEx)) ids = [...ids, ui.histEx];
+  const mx = Math.max(...ids.map(id => Math.max(a[id], b[id] || 0)));
+  const pct = v => (v / mx * 100).toFixed(1);
+  return `<div class="xbars${ui.histEx ? ' picked' : ''}">${ids.map(id => { const ex = exById(id), on = ui.histEx === id;
+    return `<button class="${on ? 'on' : ''}" data-act="histex" data-x="${id}" aria-pressed="${on}" aria-label="${esc(ex.name)} 볼륨 ${kgText(a[id])}${b[id] ? `, ${vs} ${kgText(b[id])}` : ''}"><span class="xt"><b>${esc(ex.name)}</b><small>${esc(ex.part)}</small><em>${kgText(a[id])}</em></span><span class="xp"><i style="width:${pct(a[id])}%;background:${colorOf(ex.part)}"></i>${b[id] ? `<u style="left:${pct(b[id])}%"></u>` : ''}</span></button>`; }).join('')}</div>
+    ${all.length > top ? `<button class="lnk xmore" data-act="histmore">${ui.histMore ? '접기 ▴' : `${all.length}종목 모두 보기 ▾`}</button>` : ''}`;
 }
 /** 한 달 볼륨을 부위별로 비교한다. 점선 = 지난달(이번 달을 볼 때는 지난달 같은 날짜까지) */
 function monthChart(ym, mws, first, last) {
@@ -500,16 +517,21 @@ function monthChart(ym, mws, first, last) {
   const vs = now ? '지난달 같은 기간' : '전달';
   let hint = hasPast ? `점선은 ${vs}이에요` : '막대를 누르면 그 부위만 모아 봐요';
   if (sel) {
-    const d = (a[sel] || 0) - (b[sel] || 0);
-    hint = `${sel} ${Math.round(a[sel] || 0).toLocaleString()}kg` + (hasPast ? ` · ${vs}보다 ${d < 0 ? '−' : '+'}${Math.abs(Math.round(d)).toLocaleString()}kg` : '');
+    hint = `${sel} ${kgText(a[sel])}` + (hasPast ? ` · ${diffText(a[sel], b[sel], vs)}` : '');
+  }
+  if (ui.histBy === 'ex') {
+    const id = ui.histEx, xa = volBy(mws, ex => ex.id), xb = volBy(pws, ex => ex.id);
+    hint = id ? `${esc(exById(id).name)} ${kgText(xa[id])}` + (xb[id] ? ` · ${diffText(xa[id], xb[id], vs)}` : hasPast ? ` · ${vs}에는 안 했어요` : '')
+      : !Object.keys(xa).length ? '' : hasPast ? `세로 점선은 ${vs}이에요` : '막대를 누르면 그 종목만 모아 봐요';
   }
   return `<section class="card mchart">
     <div class="calh"><button data-act="histnav" data-v="${addMonth(ym, -1)}" ${ym <= first ? 'disabled' : ''} aria-label="이전 달">‹</button>
       <div><b>${y === new Date().getFullYear() ? '' : `${y}년 `}${m}월</b><small>${days}일 운동${tot ? ` · 볼륨 ${Math.round(tot).toLocaleString()}kg` : ''}</small></div>
       <button data-act="histnav" data-v="${addMonth(ym, 1)}" ${ym >= last ? 'disabled' : ''} aria-label="다음 달">›</button></div>
-    <div class="mbars${sel ? ' picked' : ''}" style="grid-template-columns:repeat(${ps.length},minmax(0,1fr))">${ps.map(p => `<button class="${sel === p ? 'on' : ''}" data-act="histpart" data-v="${p}" aria-pressed="${sel === p}" aria-label="${p} 볼륨 ${Math.round(a[p] || 0)}kg${hasPast ? `, ${vs} ${Math.round(b[p] || 0)}kg` : ''}${now ? `, 마지막 운동 ${agoT(p)}` : ''}">
+    <div class="eqrow hseg">${[['part', '부위별'], ['ex', '종목별']].map(([v, l]) => `<button class="${ui.histBy === v ? 'on' : ''}" data-act="histby" data-v="${v}" aria-pressed="${ui.histBy === v}">${l}</button>`).join('')}</div>
+    ${ui.histBy === 'ex' ? exBars(mws, pws, hasPast, vs) : `<div class="mbars${sel ? ' picked' : ''}" style="grid-template-columns:repeat(${ps.length},minmax(0,1fr))">${ps.map(p => `<button class="${sel === p ? 'on' : ''}" data-act="histpart" data-v="${p}" aria-pressed="${sel === p}" aria-label="${p} 볼륨 ${Math.round(a[p] || 0)}kg${hasPast ? `, ${vs} ${Math.round(b[p] || 0)}kg` : ''}${now ? `, 마지막 운동 ${agoT(p)}` : ''}">
       <span class="plot"><em style="bottom:${labelY(p)}px">${ton(a[p])}</em><i style="height:${Math.round((a[p] || 0) / mx * H)}px;background:${colorOf(p)}"></i>${hasPast && b[p] ? `<u style="bottom:${Math.round(b[p] / mx * H)}px"></u>` : ''}</span>
-      <span class="pn">${p}</span>${now ? `<small class="${agoN(p) != null && agoN(p) === oldest && oldest > 1 ? 'old' : ''}">${agoT(p)}</small>` : ''}</button>`).join('')}</div>
+      <span class="pn">${p}</span>${now ? `<small class="${agoN(p) != null && agoN(p) === oldest && oldest > 1 ? 'old' : ''}">${agoT(p)}</small>` : ''}</button>`).join('')}</div>`}
     <p class="hint">${hint}</p></section>`;
 }
 
@@ -1174,7 +1196,10 @@ const A = {
   },
   daylog: d => logDate(d.d),
   calfold: () => { ui.calOpen = !ui.calOpen; render(); },
-  histnav: d => { ui.histMonth = d.v; ui.histPart = null; render(); },
+  histnav: d => { ui.histMonth = d.v; ui.histPart = ui.histEx = null; render(); },
+  histby: d => { ui.histBy = d.v; ui.histPart = ui.histEx = null; render(); },
+  histex: d => { ui.histEx = ui.histEx === d.x ? null : d.x; render(); },
+  histmore: () => { ui.histMore = !ui.histMore; render(); },
   histpart: d => { ui.histPart = ui.histPart === d.v ? null : d.v; render(); },
   calnav: d => {
     const [y, m] = (ui.calMonth || dstr().slice(0, 7)).split('-').map(Number);

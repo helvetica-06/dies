@@ -398,7 +398,7 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .mbars { display: grid; gap: 4px; }
 .mbars button { min-width: 0; padding: 4px 0; border-radius: 10px; text-align: center; }
 .mbars.picked button:not(.on) { opacity: .35; }
-.mbars .plot { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 134px; border-bottom: 1px solid var(--line); }
+.mbars .plot { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 204px; border-bottom: 1px solid var(--line); }
 .mbars em { position: absolute; left: 0; right: 0; font-style: normal; font-size: 12px; line-height: 16px; }
 .mbars i { width: 60%; max-width: 40px; border-radius: 4px 4px 0 0; }
 .mbars u { position: absolute; left: 10%; right: 10%; border-top: 2px dashed var(--tx); }

@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.24.2';
+const VERSION = '1.25.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -14,10 +14,15 @@ const SEED = [
   ['인클라인 덤벨 프레스', '가슴', 'weight'], ['체스트 프레스 머신', '가슴', 'weight'], ['펙덱 플라이', '가슴', 'weight'],
   ['케이블 크로스오버', '가슴', 'weight'], ['디클라인 케이블 크로스오버', '가슴', 'weight'], ['딥스', '가슴', 'bodyweight'], ['푸시업', '가슴', 'bodyweight'],
   ['덤벨 풀오버', '가슴', 'weight'], ['덤벨 플라이', '가슴', 'weight'], ['스미스 머신 벤치프레스', '가슴', 'weight'],
-  ['인클라인 프레스 머신', '가슴', 'weight'], ['어시스트 딥스', '가슴', 'assist'],
+  ['인클라인 프레스 머신', '가슴', 'weight'], ['어시스트 딥스', '가슴', 'assist'], ['인클라인 덤벨 플라이', '가슴', 'weight'],
   ['데드리프트', '등', 'weight'], ['바벨 로우', '등', 'weight'], ['랫풀다운', '등', 'weight'],
-  ['시티드 케이블 로우', '등', 'weight'], ['원암 덤벨 로우', '등', 'weight'], ['티바 로우', '등', 'weight'],
-  ['풀업', '등', 'bodyweight'], ['친업', '등', 'bodyweight'],
+  ['시티드 로우', '등', 'weight'], ['원암 덤벨 로우', '등', 'weight'], ['티바 로우', '등', 'weight'],
+  ['풀업', '등', 'bodyweight'], ['친업', '등', 'bodyweight'], ['백 익스텐션', '등', 'bodyweight'], ['어시스트 풀업', '등', 'assist'],
+  ['중상부 바벨 로우', '등', 'weight'], ['암 풀다운', '등', 'weight'], ['원암 케이블 하이로우', '등', 'weight'],
+  ['시티드 로우 머신', '등', 'weight'], ['맥그립 시티드 로우', '등', 'weight'], ['와이드 그립 시티드 로우', '등', 'weight'],
+  ['와이드 맥그립 시티드 로우', '등', 'weight'], ['원암 시티드 로우', '등', 'weight'], ['원암 시티드 로우 머신', '등', 'weight'],
+  ['하이로우 머신', '등', 'weight'], ['원암 하이로우 머신', '등', 'weight'],
+  ['와이드 맥그립 랫풀다운', '등', 'weight'], ['언더 그립 랫풀다운', '등', 'weight'],
   ['스쿼트', '하체', 'weight'], ['레그 프레스', '하체', 'weight'], ['루마니안 데드리프트', '하체', 'weight'],
   ['레그 익스텐션', '하체', 'weight'], ['레그 컬', '하체', 'weight'], ['런지', '하체', 'weight'],
   ['불가리안 스플릿 스쿼트', '하체', 'weight'], ['힙 쓰러스트', '하체', 'weight'], ['카프 레이즈', '하체', 'weight'],
@@ -30,7 +35,7 @@ const SEED = [
   ['로잉머신', '유산소', 'cardio'], ['야외 러닝', '유산소', 'cardio'],
 ];
 
-const SEED_V = 3; // SEED에 종목을 추가하면 1 올린다 → 이미 쓰던 폰에도 빠진 종목이 들어간다
+const SEED_V = 4; // SEED에 종목을 추가하면 1 올린다 → 이미 쓰던 폰에도 빠진 종목이 들어간다
 
 /* ---------- utils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -57,6 +62,9 @@ const nameKey = n => n.toLowerCase().replace(/\s/g, '');
 /** 기본 목록에 새로 생긴 종목을 기존 데이터에 추가한다. 이름이 같은 종목과 기록은 건드리지 않는다. */
 function syncSeed() {
   if (S.seedV === SEED_V) return false;
+  // v4: '시티드 케이블 로우'는 머신의 '시티드 로우'가 됐다. 같은 종목을 고치는 거라 기록·루틴이 이어진다
+  const row = (S.seedV || 0) < 4 && S.exercises.find(x => nameKey(x.name) === '시티드케이블로우');
+  if (row && !S.exercises.some(x => nameKey(x.name) === '시티드로우')) { row.name = '시티드 로우'; row.equip = '머신'; }
   // 이름을 고친 기본 종목(seedSkip)은 원래 이름으로 다시 넣지 않는다
   const have = new Set([...S.exercises.map(x => nameKey(x.name)), ...(S.seedSkip || [])]);
   for (const [name, part, type] of SEED) if (!have.has(nameKey(name))) S.exercises.push({ id: uid(), name, part, type });
@@ -514,7 +522,7 @@ function equipOf(x) {
   if (x.type === 'bodyweight') return '맨몸';
   if (x.type === 'assist') return '머신';
   const n = nameKey(x.name), has = re => re.test(n);
-  if (has(/케이블|푸시다운|푸쉬다운|페이스풀|크로스오버|cable|pushdown|facepull|crossover/)) return '케이블';
+  if (has(/^암풀다운|스트레이트암|케이블|푸시다운|푸쉬다운|페이스풀|크로스오버|cable|pushdown|facepull|crossover/)) return '케이블';
   if (has(/덤벨|dumbbell|해머컬|hammercurl|레터럴|lateral|리어델트|불가리안|bulgarian|런지|lunge|트라이셉스익스텐션/)) return '덤벨';
   if (has(/머신|스미스|펙덱|풀다운|레그프레스|레그익스텐션|레그컬|카프|티바|핵스쿼트|시티드|이너타이|아웃타이|machine|smith|pecdeck|pulldown|legpress|legextension|legcurl|calf|t-?bar|hacksquat|seated|adduction|abduction/)) return '머신';
   if (has(/바벨|벤치프레스|데드리프트|스쿼트|오버헤드프레스|밀리터리|쓰러스트|스러스트|barbell|benchpress|deadlift|squat|overheadpress|militarypress|hipthrust/)) return '바벨';
@@ -1282,7 +1290,7 @@ function demoData(weeks) {
   // [종목, 시작 무게, 목표 횟수, 세트 수, 주당 증량]
   const PLAN = {
     'Push Day': [['벤치프레스', 60, 8, 4, 2.5], ['인클라인 덤벨 프레스', 20, 10, 3, 2], ['펙덱 플라이', 40, 12, 3, 5], ['케이블 푸시다운', 25, 12, 3, 2.5]],
-    'Pull Day': [['랫풀다운', 50, 10, 4, 2.5], ['바벨 로우', 50, 8, 3, 2.5], ['시티드 케이블 로우', 45, 10, 3, 2.5], ['덤벨 컬', 12, 10, 3, 1]],
+    'Pull Day': [['랫풀다운', 50, 10, 4, 2.5], ['바벨 로우', 50, 8, 3, 2.5], ['시티드 로우', 45, 10, 3, 2.5], ['덤벨 컬', 12, 10, 3, 1]],
     'Leg Day': [['스쿼트', 80, 6, 4, 5], ['레그 프레스', 140, 10, 3, 10], ['레그 컬', 35, 12, 3, 2.5], ['러닝머신', 0, 0, 1, 0]],
     'Upper Day': [['오버헤드 프레스', 37.5, 8, 4, 2.5], ['사이드 레터럴 레이즈', 8, 15, 3, 1], ['페이스 풀', 20, 15, 3, 2.5], ['풀업', 0, 6, 3, 0]],
   };

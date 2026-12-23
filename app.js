@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.26.0';
+const VERSION = '1.26.1';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -535,6 +535,23 @@ function equipOf(x) {
   return '기타';
 }
 
+/** 목록 순서: 부위마다 비슷한 동작끼리 모은다. 위에서부터 먼저 맞는 줄이 그 종목의 자리 */
+const MOVES = {
+  가슴: [/^(?!.*(인클라인|디클라인|incline|decline)).*(프레스|press)/, /(인클라인|incline).*(프레스|press)/, /(디클라인|decline).*(프레스|press)/, /플라이|펙덱|fly|pecdeck/, /크로스오버|crossover/, /풀오버|pullover/, /딥스|dips?/, /푸시업|푸쉬업|팔굽혀|push-?up/],
+  등: [/데드리프트|deadlift/, /^암풀다운|스트레이트암|straightarm/, /풀다운|pulldown/, /풀업|턱걸이|pull-?up/, /친업|chin-?up/, /시티드|seated/, /하이로우|highrow/, /티바|t-?bar/, /로우|row/, /익스텐션|extension/],
+  하체: [/스쿼트|squat/, /레그프레스|legpress/, /런지|lunge/, /익스텐션|extension/, /레그컬|legcurl/, /데드리프트|deadlift/, /쓰러스트|스러스트|브릿지|thrust|bridge/, /어덕션|이너타이|adduction/, /어브덕션|아웃타이|abduction/, /카프|calf/],
+  어깨: [/프레스|press/, /레터럴|lateral/, /프론트|front/, /리어|rear/, /페이스풀|facepull/, /업라이트|upright/, /슈러그|shrug/],
+  팔: [/^(?!.*(해머|hammer)).*(컬|curl)/, /해머|hammer/, /푸시다운|푸쉬다운|pushdown/, /익스텐션|extension/, /킥백|kickback/],
+  복근: [/크런치|crunch/, /레이즈|raise/, /플랭크|plank/],
+};
+const moveOf = x => { const m = MOVES[x.part] || [], i = m.findIndex(re => re.test(nameKey(x.name))); return i < 0 ? 99 : i; };
+/** 기구 → 동작 → 양손 먼저, 한쪽씩은 뒤 → 이름이 짧은 기본 동작 먼저 */
+function byMove(a, b) {
+  const eq = x => { const i = EQUIPS.indexOf(equipOf(x)); return i < 0 ? 99 : i; };
+  if (a.type === 'cardio' && b.type === 'cardio') return 0; // 유산소는 원래 순서대로
+  return eq(a) - eq(b) || moveOf(a) - moveOf(b) || isUni(a) - isUni(b) || nameKey(a.name).length - nameKey(b.name).length || a.name.localeCompare(b.name, 'ko');
+}
+
 /* ---------- goals ----------
    종목 목표는 ex.goals[지표], 나머지는 S.goals.week(숫자), S.goals.bw·fat({ v, from: 정할 때의 값 })에 둔다 */
 const G_STEP = { bw: 0.5, fat: 0.5, week: 1, '1rm': 2.5, max: 2.5, vol: 100, reps: 1, total: 5, d: 0.5, t: 5 };
@@ -630,7 +647,7 @@ function viewProgress() {
   const [mk, ml, mu] = ms.find(m => m[0] === ui.progMetric);
 
   const opts = PARTS.map(p => {
-    const xs = used.filter(x => x.part === p).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+    const xs = used.filter(x => x.part === p).sort(byMove);
     return xs.length ? `<optgroup label="${p}">${xs.map(x => `<option value="${x.id}" ${x.id === ex.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>` : '';
   }).join('');
   h += `<select class="sel" id="progex">${opts}</select>`;
@@ -858,7 +875,7 @@ function renderPickList() {
   const list = S.exercises.filter(x => !x.hidden && (!sh.part || x.part === sh.part) && (!eq || equipOf(x) === eq) && (!q || x.name.toLowerCase().replace(/\s/g, '').includes(q.replace(/\s/g, ''))));
   if (!q) h += `<button class="pi new top" data-act="newex">＋ 종목 추가하기</button>`;
   for (const p of PARTS) {
-    const xs = list.filter(x => x.part === p);
+    const xs = list.filter(x => x.part === p).sort(byMove);
     if (!xs.length) continue;
     if (!sh.part) h += `<div class="phead">${p}</div>`;
     // 부위 안에서 기구별로 묶는다. 기구를 골랐거나 유산소면 작은 제목이 필요 없다

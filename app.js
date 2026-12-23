@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.29.1';
+const VERSION = '1.30.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -360,6 +360,34 @@ function prsOf(w) {
   }
   return out;
 }
+/** 신기록 세트와, 예전 최고 기록보다 얼마나 늘었는지.
+ *  비교할 때는 그 종목을 기록한 기간에 맞춘다: 한 달 이상 → 한 달 전, 2주 이상 → 2주 전, 1주 이상 → 1주 전, 그보다 짧으면 하루 전 */
+const PR_SPANS = [[30, '한 달 전'], [14, '2주 전'], [7, '1주 전'], [1, '하루 전']];
+function prInfo(w, ex) {
+  const best = ws => {
+    let top = null, hi = 0;
+    for (const o of ws) for (const e of o.entries) if (e.exId === ex.id) for (const q of e.sets.filter(hasVal).flatMap(loadsOf)) {
+      const x = effSet(ex, q, o), v = ex.type === 'bodyweight' ? q.r || 0 : e1rm(x.w, x.r);
+      if (v > hi) { hi = v; top = q; }
+    }
+    return top;
+  };
+  const now = best([w]); if (!now) return null;
+  const past = S.workouts.filter(o => o !== w && o.date < w.date && o.entries.some(e => e.exId === ex.id && e.sets.some(hasVal)));
+  const r = { val: ex.type === 'bodyweight' ? `${now.r}회` : `${ex.type === 'assist' ? '보조 ' : ''}${fmt(now.w || 0)}kg`, diff: '', since: '' };
+  if (!past.length) return r;
+  const gap = d => Math.round((pdate(w.date) - pdate(d)) / 864e5);
+  const span = Math.max(...past.map(o => gap(o.date))), [n, since] = PR_SPANS.find(x => span >= x[0]);
+  const old = best(past.filter(o => gap(o.date) >= n)); if (!old) return r;
+  const dw = ex.type === 'bodyweight' ? 0 : Math.round(((now.w || 0) - (old.w || 0)) * 100) / 100, dr = now.r - old.r;
+  // 보조 무게는 줄어드는 게 좋아진 것. 무게가 그대로면 늘어난 횟수를, 무게를 낮추고 횟수를 늘린 기록이면 횟수까지 적는다
+  if (ex.type === 'assist' ? dw < 0 : dw > 0) r.diff = `${dw < 0 ? '−' : '+'}${fmt(Math.abs(dw))}`;
+  else if (dw === 0 && dr > 0) r.diff = `+${dr}회`;
+  else r.val += `×${now.r}`;
+  if (r.diff) r.since = `${since}보다 ${r.diff}${/회$/.test(r.diff) ? '' : 'kg'}`;
+  return r;
+}
+const prTag = (w, ex) => { const i = prInfo(w, ex); return `<span class="pr">신기록</span>${i ? `<span class="prv">${i.val}${i.since ? ` · ${i.since}` : ''}</span>` : ''}`; };
 function doneCard(w) {
   const prs = prsOf(w);
   let n = 0, vol = 0;
@@ -368,7 +396,7 @@ function doneCard(w) {
     const sets = e.sets.filter(hasVal);
     n += sets.length;
     sets.forEach(s => { vol += volOf(ex, s, w); });
-    return `<div class="de"><b>${esc(ex.name)}</b>${prs.has(e.exId) ? '<span class="pr">신기록</span>' : ''}<ol>${sets.map(s => `<li>${esc(setText(ex.type, s))}</li>`).join('')}</ol></div>`;
+    return `<div class="de"><b>${esc(ex.name)}</b>${prs.has(e.exId) ? prTag(w, ex) : ''}<ol>${sets.map(s => `<li>${esc(setText(ex.type, s))}</li>`).join('')}</ol></div>`;
   }).join('');
   const dur = durText(w);
   return `<section class="card donecard">
@@ -387,10 +415,11 @@ const colorOf = p => PCOLOR[p] || '#8d929b';
 function workoutCard(w) {
   const ps = partsIn(w), d = pdate(w.date), dur = w.finished ? durText(w) : '';
   const prs = [...prsOf(w)].map(exById).filter(Boolean), note = (w.note || '').trim();
+  const pi = prs.length ? prInfo(w, prs[0]) : null;
   return `<button class="card wc" data-act="wopen" data-w="${w.id}">
     <span class="wbars" aria-hidden="true">${(ps.length ? ps : ['기타']).map(p => `<i style="background:${colorOf(p)}"></i>`).join('')}</span>
     <span class="wbody"><span class="wc-top"><b>${ps.join(' · ') || '적은 세트가 없어요'}</b><small>${d.getDate()}일 ${DOW[d.getDay()]}${dur ? ` · ${dur}` : ''}</small></span>
-    ${prs.length ? `<span class="wpr">${esc(prs[0].name)}${prs.length > 1 ? ` 외 ${prs.length - 1}개` : ''} 신기록</span>` : ''}
+    ${prs.length ? `<span class="wpr">${esc(prs[0].name)} 신기록${pi ? ` <b>${pi.val}</b>${pi.diff ? ` (${pi.diff})` : ''}` : ''}${prs.length > 1 ? ` 외 ${prs.length - 1}개` : ''}</span>` : ''}
     ${note ? `<span class="wmemo">“${esc(note)}”</span>` : ''}</span></button>`;
 }
 
@@ -908,10 +937,11 @@ function renderSheet() {
   } else if (sh.type === 'wdetail') {
     const w = findW(sh.id);
     if (!w) { closeSheet(); return; }
+    const prs = prsOf(w);
     const body = w.entries.filter(e => e.sets.some(hasVal)).map(e => {
       const ex = exById(e.exId) || { name: '?', type: 'weight' };
       const sets = e.sets.filter(hasVal);
-      return `<div class="de"><b>${esc(ex.name)}</b><ol>${sets.map(s => `<li>${esc(setText(ex.type, s))}${s.note ? ` <small>${esc(s.note)}</small>` : ''}</li>`).join('')}</ol></div>`;
+      return `<div class="de"><b>${esc(ex.name)}</b>${prs.has(e.exId) ? prTag(w, ex) : ''}<ol>${sets.map(s => `<li>${esc(setText(ex.type, s))}${s.note ? ` <small>${esc(s.note)}</small>` : ''}</li>`).join('')}</ol></div>`;
     }).join('') || '<div class="empty sm">기록된 세트가 없어요</div>';
     inner = `<div class="sh-head"><b>${dlabel(w.date)}</b><button class="lnk" data-act="sheetclose">닫기</button></div>
       <div class="sum">${sumText(w)}</div><div class="dbody">${body}${w.note ? `<div class="dnote">${esc(w.note)}</div>` : ''}</div>

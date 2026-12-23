@@ -428,3 +428,4 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .xp i { display: block; height: 100%; border-radius: 0 4px 4px 0; }
 .xp u { position: absolute; top: -3px; bottom: -3px; margin-left: -2px; border-left: 2px dashed var(--tx); }
 .xmore { display: block; width: 100%; text-align: center; font-size: 13px; padding: 10px 0 0; }
+.prv { display: block; margin-top: 3px; font-size: 13px; color: var(--ac); }

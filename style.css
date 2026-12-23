@@ -335,3 +335,14 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .pirow .pi { flex: 1; width: auto; min-width: 0; border-bottom: 0; }
 .pedit { flex: none; height: 44px; padding: 0 4px 0 14px; font-size: 13px; color: var(--ac); }
 .pi.new.top { margin: 12px 0 6px; padding: 13px 0; border: 1.5px dashed var(--line); border-radius: 13px; }
+
+/* 종목 설정 · 삭제 */
+.phb { display: flex; gap: 8px; }
+.exdel { display: block; margin: 8px auto 0; }
+/* 체중 기록 */
+.bwbtn { margin-left: auto; flex: none; min-height: 44px; padding: 6px 12px; border-radius: 12px; background: var(--card2); text-align: center; font-size: 13px; color: var(--ac); }
+.bwbtn b { font-size: 16px; color: var(--tx); }
+.bwbtn small { font-size: 11px; }
+.bwrow.big { justify-content: center; padding: 8px 0; }
+.bwrow.big .in { width: 150px; height: 56px; font-size: 24px; }
+.ptab { margin-bottom: 12px; }

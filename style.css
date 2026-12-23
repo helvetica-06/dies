@@ -369,3 +369,12 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .bf small { display: block; margin: 0 2px 6px; font-size: 12px; color: var(--mut); }
 .bf > span { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--mut); }
 .bf .in { min-width: 0; }
+
+/* 드롭세트 */
+.arr { text-align: center; color: var(--blue); font-size: 18px; }
+.dropx { height: 44px; border-radius: 12px; color: var(--mut); font-size: 15px; }
+.setb { display: flex; justify-content: space-between; }
+/* 운동 중 메모 버튼 */
+.wbar .sum { flex: 1; min-width: 0; }
+.memob { flex: none; min-height: 36px; padding: 0 12px; border-radius: 11px; background: var(--card2); color: var(--mut); font-size: 13px; font-weight: 600; }
+.memob.on { color: var(--ac); }

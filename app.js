@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.22.1';
+const VERSION = '1.23.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -83,6 +83,10 @@ const exById = id => S.exercises.find(x => x.id === id);
 const findW = id => S.workouts.find(w => w.id === id);
 const findR = id => S.routines.find(r => r.id === id);
 const hasVal = s => s.w != null || s.r != null || s.t != null || s.d != null;
+/** 드롭세트는 s.drops = [{ id, w, r }]. 한 세트를 무게별로 나눈 목록(드롭이 없으면 세트 하나) */
+const partsOf = s => [s, ...(s.drops || []).filter(hasVal)];
+/** 지난번 세트 p에 있던 드롭 줄을 빈칸으로 만들어 둔다(숫자는 흐리게 보인다) */
+const blankDrops = (s, p) => { const n = p ? partsOf(p).length - 1 : 0; if (n) s.drops = Array.from({ length: n }, () => ({ id: uid(), w: null, r: null })); return s; };
 const todayW = () => { const t = dstr(); return S.workouts.filter(w => w.date === t).sort((a, b) => a.created - b.created).pop(); };
 
 function byDateDesc(a, b) { return a.date === b.date ? b.created - a.created : a.date < b.date ? 1 : -1; }
@@ -113,7 +117,8 @@ function addEntry(w, exId) {
   const prev = prevFor(exId, w);
   let n = prev ? prev.e.sets.filter(hasVal).length : (ex && ex.type === 'cardio' ? 1 : 3);
   n = Math.max(1, Math.min(n, 8));
-  w.entries.push({ id: uid(), exId, sets: Array.from({ length: n }, () => newSet()) });
+  const ps = prev ? prev.e.sets.filter(hasVal) : [];
+  w.entries.push({ id: uid(), exId, sets: Array.from({ length: n }, (_, i) => blankDrops(newSet(), ps[i])) });
 }
 function lastUsedMap() {
   const m = {};
@@ -170,16 +175,18 @@ function effSet(ex, s, w) {
 }
 function volOf(ex, s, w) {
   if (ex.type !== 'weight' && !usesBw(ex)) return 0;
-  const x = effSet(ex, s, w);
-  return (x.w || 0) * (x.r || 0);
+  return partsOf(s).reduce((a, q) => { const x = effSet(ex, q, w); return a + (x.w || 0) * (x.r || 0); }, 0);
 }
 function setText(type, s) {
+  return partsOf(s).map(q => partText(type, q)).join(' → ') + (s.rpe != null ? ` @${fmt(s.rpe)}` : '');
+}
+function partText(type, s) {
   let t;
   if (type === 'cardio') t = [s.t != null ? `${fmt(s.t)}분` : '', s.d != null ? `${fmt(s.d)}km` : ''].filter(Boolean).join(' · ');
   else if (type === 'bodyweight') t = s.w ? `+${fmt(s.w)}kg×${fmt(s.r) || 0}` : `${fmt(s.r) || 0}회`;
   else if (type === 'assist') t = `보조 ${fmt(s.w) || 0}kg×${fmt(s.r) || 0}`;
   else t = `${fmt(s.w) || 0}kg×${fmt(s.r) || 0}`;
-  return t + (s.rpe != null ? ` @${fmt(s.rpe)}` : '');
+  return t;
 }
 function sumText(w) {
   let n = 0, vol = 0, mins = 0;
@@ -306,7 +313,7 @@ function viewToday() {
   } else if (w.finished) {
     h += doneCard(w);
   } else {
-    h += `<div class="wbar"><span class="el"><i></i><b id="elapsed" data-t="${w.created}">${elapsedText(w.created)}</b></span><span class="sum" id="sum-${w.id}">${sumText(w)}</span></div>` + editorHTML(w)
+    h += `<div class="wbar"><span class="el"><i></i><b id="elapsed" data-t="${w.created}">${elapsedText(w.created)}</b></span><span class="sum" id="sum-${w.id}">${sumText(w)}</span><button class="memob${w.note ? ' on' : ''}" data-act="wnote" data-w="${w.id}">메모</button></div>` + editorHTML(w)
       + `<button class="btn wide finish" data-act="finish" data-w="${w.id}">운동 끝내기</button>`;
   }
   return h;
@@ -323,11 +330,11 @@ function prsOf(w) {
   for (const e of w.entries) {
     const ex = exById(e.exId); if (!ex || ex.type === 'cardio') continue;
     const score = (s, sw) => { if (ex.type === 'bodyweight') return s.r || 0; const x = effSet(ex, s, sw); return e1rm(x.w, x.r); };
-    const now = Math.max(0, ...e.sets.filter(hasVal).map(s => score(s, w)));
+    const now = Math.max(0, ...e.sets.filter(hasVal).flatMap(partsOf).map(s => score(s, w)));
     let before = 0;
     for (const o of S.workouts) {
       if (o === w || byDateDesc(o, w) < 0) continue; // 이후 기록은 제외
-      for (const oe of o.entries) if (oe.exId === e.exId) before = Math.max(before, ...oe.sets.filter(hasVal).map(s => score(s, o)));
+      for (const oe of o.entries) if (oe.exId === e.exId) before = Math.max(before, ...oe.sets.filter(hasVal).flatMap(partsOf).map(s => score(s, o)));
     }
     if (before > 0 && now > before) out.add(e.exId);
   }
@@ -408,16 +415,21 @@ function rowHTML(w, e, ex, s, i, p) {
   const inp = f => `<input class="in" ${ids} data-f="${f}" inputmode="${f === 'r' ? 'numeric' : 'decimal'}" enterkeyhint="done" autocomplete="off" value="${fmt(s[f])}" placeholder="${ph(f)}">`;
   const open = ui.open.has(s.id);
   const tag = s.rpe != null || s.note ? `<em>${s.rpe != null ? '@' + fmt(s.rpe) : ''}${s.note ? '✎' : ''}</em>` : '';
-  const [f1, f2] = FIELDS[ex.type];
+  const [f1, f2] = FIELDS[ex.type], [h1, h2] = HEAD[ex.type];
   let h = `<div class="set${s.done ? ' done' : ''}">
     <button class="sn${open ? ' on' : ''}" data-act="setmenu" ${ids} aria-label="세트 ${i + 1} 메뉴">${i + 1}${tag}</button>
     ${inp(f1)}${inp(f2)}
     <button class="chk" data-act="done" ${ids} aria-label="세트 완료">✓</button></div>`;
+  (s.drops || []).forEach((q, j) => {
+    const pq = p && partsOf(p)[j + 1], g = `${ids} data-g="${q.id}"`;
+    const di = (f, l) => `<input class="in" ${g} data-f="${f}" inputmode="${f === 'r' ? 'numeric' : 'decimal'}" enterkeyhint="done" autocomplete="off" value="${fmt(q[f])}" placeholder="${pq && pq[f] != null ? fmt(pq[f]) : ''}" aria-label="드롭 ${j + 1} ${l}">`;
+    h += `<div class="set drop${s.done ? ' done' : ''}"><span class="arr" aria-hidden="true">↳</span>${di(f1, h1)}${di(f2, h2)}<button class="dropx" data-act="dropdel" ${g} aria-label="드롭 ${j + 1} 지우기">✕</button></div>`;
+  });
   if (open) {
     h += `<div class="setx">
       <div class="rpe"><span>RPE</span>${[6, 7, 8, 9, 10].map(v => `<button class="chip${s.rpe === v ? ' on' : ''}" data-act="rpe" data-v="${v}" ${ids}>${v}</button>`).join('')}</div>
       <input class="in note" ${ids} data-f="note" placeholder="세트 메모" value="${esc(s.note)}">
-      <button class="lnk red" data-act="delset" ${ids}>이 세트 삭제</button></div>`;
+      <div class="setb">${ex.type === 'cardio' ? '' : `<button class="lnk" data-act="dropadd" ${ids}>＋ 드롭세트</button>`}<button class="lnk red" data-act="delset" ${ids}>이 세트 삭제</button></div></div>`;
   }
   return h;
 }
@@ -482,7 +494,7 @@ const METRICS = {
   cardio: [['d', '거리', 'km'], ['t', '시간', '분']],
 };
 function metricOf(key, sets, ex, w) {
-  const v = sets.filter(hasVal).map(s => (ex ? effSet(ex, s, w) : s));
+  const v = sets.filter(hasVal).flatMap(partsOf).map(s => (ex ? effSet(ex, s, w) : s));
   const mx = a => (a.length ? Math.max(...a) : 0);
   switch (key) {
     case '1rm': return mx(v.map(s => e1rm(s.w, s.r)));
@@ -603,7 +615,7 @@ function viewProgress() {
   if (usesBw(ex)) h += bwNote(ex, null);
 
   // 개인 기록
-  const all = sessions.flatMap(({ w, e }) => e.sets.filter(hasVal).map(s => ({ s: effSet(ex, s, w), date: w.date })));
+  const all = sessions.flatMap(({ w, e }) => e.sets.filter(hasVal).flatMap(partsOf).map(s => ({ s: effSet(ex, s, w), date: w.date })));
   let pr = '';
   if (ex.type === 'weight' || (ex.type === 'assist' && all.some(x => x.s.w != null))) {
     const top = all.reduce((b, x) => (!b || (x.s.w || 0) > (b.s.w || 0) || ((x.s.w || 0) === (b.s.w || 0) && (x.s.r || 0) > (b.s.r || 0)) ? x : b), null);
@@ -713,7 +725,12 @@ const isStandalone = () => window.navigator.standalone === true || matchMedia('(
 
 /* ---------- sheet ---------- */
 function openSheet(sh) { ui.sheet = sh; renderSheet(); }
-function closeSheet() { ui.sheet = null; renderSheet(); tryUpdateReload(); }
+function closeSheet() {
+  const memo = ui.sheet && ui.sheet.type === 'wnote';
+  ui.sheet = null; renderSheet();
+  if (memo) render(); // 창에서 고친 메모를 화면 아래 메모 칸에도 반영
+  tryUpdateReload();
+}
 function renderSheet() {
   const el = $('#sheet');
   const sh = ui.sheet;
@@ -741,6 +758,10 @@ function renderSheet() {
     inner = `<div class="sh-head"><b>${sh.d === dstr() ? '오늘 몸 기록' : `${dlabel(sh.d)} 몸 기록`}</b><button class="lnk" data-act="sheetclose">닫기</button></div>
       <div class="bfs">${f('bw')}${f('fat')}</div><p class="hint">둘 중 하나만 적어도 돼요.</p>
       <div class="sh-foot"><button class="btn wide" data-act="bwsave">저장</button>${has ? '<button class="lnk red exdel" data-act="bwdel">이 날 기록 지우기</button>' : ''}</div>`;
+  } else if (sh.type === 'wnote') {
+    inner = `<div class="sh-head"><b>운동 메모</b><button class="lnk" data-act="sheetclose">닫기</button></div>
+      <textarea class="memo exmemo" data-wnote="${sh.id}" rows="6" placeholder="컨디션, 느낀 점, 다음에 바꿀 것…">${esc(findW(sh.id).note)}</textarea>
+      <p class="hint">적는 대로 저장돼요.</p>`;
   } else if (sh.type === 'goal') {
     const i = goalInfo(sh.k, sh.x, sh.m);
     inner = `<div class="sh-head"><b>${esc(i.label)} 목표</b><button class="lnk" data-act="sheetclose">닫기</button></div>
@@ -899,6 +920,11 @@ const A = {
       const p = ps[idx] || ps[ps.length - 1];
       if (p) for (const f of FIELDS[ex.type]) if (s[f] == null && p[f] != null) s[f] = p[f];
       if (!hasVal(s)) { const inp = document.querySelector(`input[data-s="${s.id}"]`); inp && inp.focus(); return toast('값을 먼저 입력하세요'); }
+      for (const [j, q] of (s.drops || []).entries()) {
+        const pq = p && partsOf(p)[j + 1];
+        if (pq) for (const f of ['w', 'r']) if (q[f] == null && pq[f] != null) q[f] = pq[f];
+        if (!hasVal(q)) { save(); const i = document.querySelector(`input[data-g="${q.id}"]`); i && i.focus(); return toast('드롭 무게와 횟수를 적거나 ✕로 지워주세요'); }
+      }
       s.done = true;
       if (ex.type !== 'cardio' && S.settings.rest) startRest(S.settings.rest);
     } else s.done = false;
@@ -907,11 +933,18 @@ const A = {
   addset: d => {
     const { w, e } = ctx(d), prev = prevFor(e.exId, w);
     // 지난번에 같은 번호의 세트가 있으면 빈칸으로 두어 그때 숫자가 흐리게 보이게 하고, 없으면 바로 앞 세트를 복사한다
-    const had = prev && prev.e.sets.filter(hasVal).length > e.sets.length;
-    e.sets.push(newSet(had ? null : e.sets[e.sets.length - 1])); save(); render();
+    const had = prev && prev.e.sets.filter(hasVal)[e.sets.length];
+    e.sets.push(had ? blankDrops(newSet(), had) : newSet(e.sets[e.sets.length - 1])); save(); render();
   },
   setmenu: d => { ui.open.has(d.s) ? ui.open.delete(d.s) : ui.open.add(d.s); render(); },
   rpe: d => { const { s } = ctx(d); const v = Number(d.v); s.rpe = s.rpe === v ? null : v; save(); render(); },
+  dropadd: d => {
+    const { s } = ctx(d), q = { id: uid(), w: null, r: null };
+    (s.drops ||= []).push(q); ui.open.delete(s.id); save(); render();
+    const i = document.querySelector(`input[data-g="${q.id}"]`); if (i) i.focus({ preventScroll: true });
+  },
+  dropdel: d => { const { s } = ctx(d); s.drops = s.drops.filter(q => q.id !== d.g); if (!s.drops.length) delete s.drops; save(); render(); },
+  wnote: d => openSheet({ type: 'wnote', id: d.w }),
   delset: d => { const { e, s } = ctx(d); e.sets.splice(e.sets.indexOf(s), 1); ui.open.delete(s.id); save(); render(); },
   emove: d => { const { w, e } = ctx(d); const i = w.entries.indexOf(e), j = i + Number(d.d); if (j < 0 || j >= w.entries.length) return; [w.entries[i], w.entries[j]] = [w.entries[j], w.entries[i]]; save(); render(); },
   edel: async d => {
@@ -967,6 +1000,8 @@ const A = {
   wopen: d => openSheet({ type: 'wdetail', id: d.w }),
   finish: async d => {
     const w = findW(d.w); if (!w) return;
+    // 첫 무게는 비우고 드롭만 적은 세트는 드롭을 첫 무게로 올린다
+    w.entries.forEach(e => e.sets.forEach(s => { const q = !hasVal(s) && partsOf(s)[1]; if (q) { s.w = q.w; s.r = q.r; s.drops = s.drops.filter(x => x !== q); } }));
     const open = w.entries.reduce((a, e) => a + e.sets.filter(s => hasVal(s) && !s.done).length, 0);
     if (!logged(w)) {
       if (!await ask('기록된 세트가 없어요. 오늘 운동을 지울까요?')) return;
@@ -974,7 +1009,7 @@ const A = {
     }
     if (open && !await ask(`완료(✓)하지 않은 세트가 ${open}개 있어요. 입력한 값 그대로 저장하고 끝낼까요?`)) return;
     // 빈 세트·빈 종목은 정리
-    w.entries.forEach(e => { e.sets = e.sets.filter(hasVal); e.sets.forEach(s => { s.done = true; }); });
+    w.entries.forEach(e => { e.sets = e.sets.filter(hasVal); e.sets.forEach(s => { s.done = true; if (s.drops) { s.drops = s.drops.filter(hasVal); if (!s.drops.length) delete s.drops; } }); });
     w.entries = w.entries.filter(e => e.sets.length);
     w.finished = Date.now();
     stopRest(); save(); go('today'); toast('수고했어요! 오늘도 한 줄 ✓');
@@ -1052,7 +1087,7 @@ function onInput(ev) {
   if (t.dataset.nxgoal) { (ui.sheet.goals ||= {})[t.dataset.nxgoal] = t.value; return; }
   if (t.id === 'nxnote') { ui.sheet.note = t.value; return; }
   if (d.f) {
-    const { w, s } = ctx(d); if (!s) return;
+    const { w, s: set } = ctx(d), s = set && d.g ? (set.drops || []).find(q => q.id === d.g) : set; if (!s) return;
     s[d.f] = d.f === 'note' ? t.value : num(t.value);
     save();
     const el = $('#sum-' + w.id); if (el) el.textContent = sumText(w);
@@ -1257,6 +1292,9 @@ function demoData(weeks) {
     bwLog[dstr(d)] = Math.round((74 - 3 * (di / 119) + Math.sin(di * 1.7) * 0.4) * 10) / 10;
     if (di % 6 === 0) fatLog[dstr(d)] = Math.round((20 - 3 * (di / 119) + Math.sin(di) * 0.3) * 10) / 10;
   }
+  // 마지막 Push Day의 벤치프레스 마지막 세트를 드롭세트로
+  const bid = id('벤치프레스'), lastBench = workouts.flatMap(w => w.entries).filter(e => e.exId === bid).pop();
+  if (lastBench) { const s = lastBench.sets[lastBench.sets.length - 1]; s.drops = [{ id: uid(), w: Math.round(s.w * 0.75 / 2.5) * 2.5, r: 8 }]; }
   exercises.find(x => x.name === '벤치프레스').goals = { '1rm': 110 };
   const routines = Object.entries(PLAN).map(([name, list]) => ({ id: uid(), name, exIds: list.map(([n]) => id(n)) }));
   return { v: 1, exercises, workouts, routines, dayMarks, since: dstr(start), seedV: SEED_V, settings: { rest: 90, restDays: [0, 3, 5] }, bwLog, fatLog, goals: { bw: { v: 68, from: 74 }, fat: { v: 15, from: 20 }, week: 4 }, lastBackup: Date.now() };

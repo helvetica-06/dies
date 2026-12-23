@@ -322,3 +322,9 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .dtoggle { display: block; width: 100%; margin-top: 12px; padding: 10px 0; border-radius: 12px; background: var(--card2); color: var(--mut); font-size: 14px; }
 .ddetail { margin-top: 4px; animation: fade .2s ease; }
 .dayplan.two { grid-template-columns: repeat(2, 1fr); }
+
+/* 체중 · 어시스트 */
+.bwrow { display: flex; align-items: center; gap: 10px; }
+.bwrow .in { width: 110px; flex: none; }
+.anote { display: block; margin: 0 2px 10px; font-size: 12px; color: var(--mut); text-align: left; }
+.anote.need { color: var(--ac); }

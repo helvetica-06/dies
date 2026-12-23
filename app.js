@@ -1,17 +1,19 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.16.0';
+const VERSION = '1.17.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
-const TYPES = { weight: '무게×횟수', bodyweight: '맨몸', cardio: '유산소' };
-const FIELDS = { weight: ['w', 'r'], bodyweight: ['w', 'r'], cardio: ['t', 'd'] };
-const HEAD = { weight: ['kg', '회'], bodyweight: ['+kg', '회'], cardio: ['분', 'km'] };
+const TYPES = { weight: '무게×횟수', bodyweight: '맨몸', assist: '어시스트', cardio: '유산소' };
+const FIELDS = { weight: ['w', 'r'], bodyweight: ['w', 'r'], assist: ['w', 'r'], cardio: ['t', 'd'] };
+const HEAD = { weight: ['kg', '회'], bodyweight: ['+kg', '회'], assist: ['보조kg', '회'], cardio: ['분', 'km'] };
 const SEED = [
   ['벤치프레스', '가슴', 'weight'], ['인클라인 벤치프레스', '가슴', 'weight'], ['덤벨 벤치프레스', '가슴', 'weight'],
   ['인클라인 덤벨 프레스', '가슴', 'weight'], ['체스트 프레스 머신', '가슴', 'weight'], ['펙덱 플라이', '가슴', 'weight'],
   ['케이블 크로스오버', '가슴', 'weight'], ['딥스', '가슴', 'bodyweight'], ['푸시업', '가슴', 'bodyweight'],
+  ['덤벨 풀오버', '가슴', 'weight'], ['덤벨 플라이', '가슴', 'weight'], ['스미스 머신 벤치프레스', '가슴', 'weight'],
+  ['인클라인 프레스 머신', '가슴', 'weight'], ['어시스트 딥스', '가슴', 'assist'],
   ['데드리프트', '등', 'weight'], ['바벨 로우', '등', 'weight'], ['랫풀다운', '등', 'weight'],
   ['시티드 케이블 로우', '등', 'weight'], ['원암 덤벨 로우', '등', 'weight'], ['티바 로우', '등', 'weight'],
   ['풀업', '등', 'bodyweight'], ['친업', '등', 'bodyweight'],
@@ -26,6 +28,8 @@ const SEED = [
   ['러닝머신', '유산소', 'cardio'], ['실내 사이클', '유산소', 'cardio'], ['천국의 계단', '유산소', 'cardio'],
   ['로잉머신', '유산소', 'cardio'], ['야외 러닝', '유산소', 'cardio'],
 ];
+
+const SEED_V = 2; // SEED에 종목을 추가하면 1 올린다 → 이미 쓰던 폰에도 빠진 종목이 들어간다
 
 /* ---------- utils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -48,6 +52,15 @@ let S;
 const ui = { calMonth: null, view: 'today', editId: null, routineId: null, open: new Set(), progEx: null, progMetric: null, sheet: null };
 
 const DEMO = (new URLSearchParams(location.search).get('demo') || '').toLowerCase();
+/** 기본 목록에 새로 생긴 종목을 기존 데이터에 추가한다. 이름이 같은 종목과 기록은 건드리지 않는다. */
+function syncSeed() {
+  if (S.seedV === SEED_V) return false;
+  const key = n => n.toLowerCase().replace(/\s/g, '');
+  const have = new Set(S.exercises.map(x => key(x.name)));
+  for (const [name, part, type] of SEED) if (!have.has(key(name))) S.exercises.push({ id: uid(), name, part, type });
+  S.seedV = SEED_V;
+  return true;
+}
 function load() {
   if (DEMO) { S = demoData(DEMO_WEEKS[DEMO] || 1); return; }
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch { S = null; }
@@ -56,6 +69,7 @@ function load() {
     save();
   }
   S.workouts ||= []; S.routines ||= []; S.settings ||= { rest: 90 }; S.dayMarks ||= {};
+  if (syncSeed()) save();
   if (!S.since) { S.since = S.workouts.map(w => w.date).sort()[0] || dstr(); save(); }
 }
 function save() {
@@ -105,10 +119,29 @@ function lastUsedMap() {
   for (const w of S.workouts) for (const e of w.entries) if (e.sets.some(hasVal) && (!m[e.exId] || m[e.exId] < w.date)) m[e.exId] = w.date;
   return m;
 }
+/** 그 운동을 한 날의 체중. 체중을 바꾸면 이전 운동에는 예전 체중이 w.bw로 남는다(setBw). */
+const bwOf = w => (w && w.bw) || S.settings.bw || null;
+/** 어시스트 종목은 w를 '체중 - 보조 무게'(실제로 든 무게)로 바꿔서 돌려준다. 체중을 모르면 w는 null. */
+function effSet(ex, s, w) {
+  if (ex.type !== 'assist') return s;
+  const bw = bwOf(w);
+  return { ...s, w: bw ? Math.max(0, bw - (s.w || 0)) : null };
+}
+function volOf(ex, s, w) {
+  if (ex.type !== 'weight' && ex.type !== 'assist') return 0;
+  const x = effSet(ex, s, w);
+  return (x.w || 0) * (x.r || 0);
+}
+function setBw(v) {
+  const old = S.settings.bw, t = dstr();
+  if (old) S.workouts.forEach(w => { if (!w.bw && w.date !== t) w.bw = old; });
+  S.settings.bw = v;
+}
 function setText(type, s) {
   let t;
   if (type === 'cardio') t = [s.t != null ? `${fmt(s.t)}분` : '', s.d != null ? `${fmt(s.d)}km` : ''].filter(Boolean).join(' · ');
   else if (type === 'bodyweight') t = s.w ? `+${fmt(s.w)}kg×${fmt(s.r) || 0}` : `${fmt(s.r) || 0}회`;
+  else if (type === 'assist') t = `보조 ${fmt(s.w) || 0}kg×${fmt(s.r) || 0}`;
   else t = `${fmt(s.w) || 0}kg×${fmt(s.r) || 0}`;
   return t + (s.rpe != null ? ` @${fmt(s.rpe)}` : '');
 }
@@ -119,7 +152,7 @@ function sumText(w) {
     for (const s of e.sets) {
       if (!hasVal(s)) continue;
       n++;
-      if (ex && ex.type === 'weight' && s.w && s.r) vol += s.w * s.r;
+      if (ex) vol += volOf(ex, s, w);
       if (ex && ex.type === 'cardio' && s.t) mins += s.t;
     }
   }
@@ -253,12 +286,12 @@ function prsOf(w) {
   const out = new Set();
   for (const e of w.entries) {
     const ex = exById(e.exId); if (!ex || ex.type === 'cardio') continue;
-    const score = s => (ex.type === 'weight' ? e1rm(s.w, s.r) : (s.r || 0));
-    const now = Math.max(0, ...e.sets.filter(hasVal).map(score));
+    const score = (s, sw) => { if (ex.type === 'bodyweight') return s.r || 0; const x = effSet(ex, s, sw); return e1rm(x.w, x.r); };
+    const now = Math.max(0, ...e.sets.filter(hasVal).map(s => score(s, w)));
     let before = 0;
     for (const o of S.workouts) {
       if (o === w || byDateDesc(o, w) < 0) continue; // 이후 기록은 제외
-      for (const oe of o.entries) if (oe.exId === e.exId) before = Math.max(before, ...oe.sets.filter(hasVal).map(score));
+      for (const oe of o.entries) if (oe.exId === e.exId) before = Math.max(before, ...oe.sets.filter(hasVal).map(s => score(s, o)));
     }
     if (before > 0 && now > before) out.add(e.exId);
   }
@@ -271,7 +304,7 @@ function doneCard(w) {
     const ex = exById(e.exId) || { name: '?', type: 'weight' };
     const sets = e.sets.filter(hasVal);
     n += sets.length;
-    if (ex.type === 'weight') sets.forEach(s => { vol += (s.w || 0) * (s.r || 0); });
+    sets.forEach(s => { vol += volOf(ex, s, w); });
     return `<div class="de"><b>${esc(ex.name)}</b>${prs.has(e.exId) ? '<span class="pr">신기록</span>' : ''}<ol>${sets.map(s => `<li>${esc(setText(ex.type, s))}</li>`).join('')}</ol></div>`;
   }).join('');
   const dur = durText(w);
@@ -318,12 +351,18 @@ function entryHTML(w, e, idx) {
         <button data-act="edel" ${ids} aria-label="종목 삭제">✕</button>
       </div></div>
     ${prevLine}
+    ${ex.type === 'assist' ? assistNote(w) : ''}
     <div class="set head"><span>세트</span><span>${h1}</span><span>${h2}</span><span>완료</span></div>
     ${rows}
     <button class="lnk addset" data-act="addset" ${ids}>＋ 세트 추가</button>
   </section>`;
 }
 
+function assistNote(w) {
+  const bw = bwOf(w);
+  return bw ? `<p class="anote">체중 ${fmt(bw)}kg에서 보조 무게를 뺀 값으로 볼륨을 계산해요.</p>`
+    : `<button class="anote need" data-act="gobw">체중을 입력하면 볼륨이 계산돼요 ›</button>`;
+}
 function rowHTML(w, e, ex, s, i, p) {
   const ids = `data-w="${w.id}" data-e="${e.id}" data-s="${s.id}"`;
   const ph = f => (p && p[f] != null ? fmt(p[f]) : ex.type === 'bodyweight' && f === 'w' ? '-' : '');
@@ -401,10 +440,11 @@ function viewRoutineEdit() {
 const METRICS = {
   weight: [['1rm', '예상 1RM', 'kg'], ['max', '최고 무게', 'kg'], ['vol', '볼륨', 'kg']],
   bodyweight: [['reps', '최대 횟수', '회'], ['total', '총 횟수', '회']],
+  assist: [['max', '실제 무게', 'kg'], ['1rm', '예상 1RM', 'kg'], ['vol', '볼륨', 'kg'], ['reps', '최대 횟수', '회']],
   cardio: [['d', '거리', 'km'], ['t', '시간', '분']],
 };
-function metricOf(key, sets) {
-  const v = sets.filter(hasVal);
+function metricOf(key, sets, ex, w) {
+  const v = sets.filter(hasVal).map(s => (ex ? effSet(ex, s, w) : s));
   const mx = a => (a.length ? Math.max(...a) : 0);
   switch (key) {
     case '1rm': return mx(v.map(s => e1rm(s.w, s.r)));
@@ -442,18 +482,19 @@ function viewProgress() {
 
   const sessions = S.workouts.slice().sort(byDateAsc)
     .map(w => ({ w, e: w.entries.find(e => e.exId === ex.id && e.sets.some(hasVal)) })).filter(x => x.e);
-  const pts = sessions.map(({ w, e }) => ({ date: w.date, y: metricOf(mk, e.sets) })).filter(p => p.y > 0);
+  const pts = sessions.map(({ w, e }) => ({ date: w.date, y: metricOf(mk, e.sets, ex, w) })).filter(p => p.y > 0);
   h += `<section class="card chart">${chart(pts, mu)}</section>`;
+  if (ex.type === 'assist') h += assistNote(null);
 
   // 개인 기록
-  const all = sessions.flatMap(({ w, e }) => e.sets.filter(hasVal).map(s => ({ s, date: w.date })));
+  const all = sessions.flatMap(({ w, e }) => e.sets.filter(hasVal).map(s => ({ s: effSet(ex, s, w), date: w.date })));
   let pr = '';
-  if (ex.type === 'weight') {
+  if (ex.type === 'weight' || (ex.type === 'assist' && all.some(x => x.s.w != null))) {
     const top = all.reduce((b, x) => (!b || (x.s.w || 0) > (b.s.w || 0) || ((x.s.w || 0) === (b.s.w || 0) && (x.s.r || 0) > (b.s.r || 0)) ? x : b), null);
     const best = all.reduce((b, x) => (!b || e1rm(x.s.w, x.s.r) > e1rm(b.s.w, b.s.r) ? x : b), null);
-    pr = `<div><b>${fmt(top.s.w)}kg×${fmt(top.s.r)}</b><small>최고 무게 · ${short(top.date)}</small></div>
+    pr = `<div><b>${fmt(top.s.w)}kg×${fmt(top.s.r)}</b><small>${ex.type === 'assist' ? '최고 실제 무게' : '최고 무게'} · ${short(top.date)}</small></div>
       <div><b>${fmt(Math.round(e1rm(best.s.w, best.s.r) * 10) / 10)}kg</b><small>최고 예상 1RM · ${short(best.date)}</small></div>`;
-  } else if (ex.type === 'bodyweight') {
+  } else if (ex.type === 'bodyweight' || ex.type === 'assist') {
     const top = all.reduce((b, x) => (!b || (x.s.r || 0) > (b.s.r || 0) ? x : b), null);
     pr = `<div><b>${fmt(top.s.r)}회</b><small>최대 횟수 · ${short(top.date)}</small></div>`;
   } else {
@@ -517,6 +558,9 @@ function viewSettings() {
   <div class="lbl">쉬는 요일</div>
   <section class="card"><div class="chips dowpick">${[...DOW].map((c, i) => `<button class="chip${restConfigured() && S.settings.restDays.includes(i) ? ' on' : ''}" data-act="restday" data-v="${i}">${c}</button>`).join('')}</div>
   <p class="hint">${!restConfigured() ? '쉬는 요일을 골라주세요. 달력에 고른 요일은 파란 –로, 나머지 요일에 운동을 안 하면 X로 표시돼요.' : S.settings.restDays.length ? `매주 ${S.settings.restDays.map(i => DOW[i]).join('·')}요일은 쉬고, 나머지 요일에 운동을 안 하면 X로 표시돼요.` : '쉬는 요일 없이 매일 운동으로 설정됐어요.'} 그날만 다르면 달력에서 날짜를 눌러 바꿀 수 있어요.</p></section>
+  <div class="lbl">체중</div>
+  <section class="card"><div class="bwrow"><input class="in" id="bw" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${fmt(S.settings.bw)}" placeholder="예: 70" aria-label="체중"><span>kg</span></div>
+  <p class="hint">어시스트 종목의 볼륨을 '체중 − 보조 무게'로 계산할 때 써요. 체중을 바꿔도 지난 운동은 그때 체중으로 남아요.</p></section>
   <div class="lbl">휴식 타이머</div>
   <section class="card"><div class="chips">${[0, 60, 90, 120, 150, 180].map(v => `<button class="chip${v === rest ? ' on' : ''}" data-act="rest" data-v="${v}">${v ? (v % 60 ? `${Math.floor(v / 60)}분 ${v % 60}초` : `${v / 60}분`) : '끄기'}</button>`).join('')}</div>
   <p class="hint">세트 완료(✓)를 누르면 자동으로 시작돼요.</p>
@@ -700,6 +744,7 @@ const A = {
     if (!w.entries.length && !w.note && ui.view === 'today') S.workouts.splice(S.workouts.indexOf(w), 1);
     save(); render();
   },
+  gobw: () => { go('settings'); const i = $('#bw'); if (i) { i.scrollIntoView({ block: 'center' }); i.focus({ preventScroll: true }); } },
   wopen: d => openSheet({ type: 'wdetail', id: d.w }),
   finish: async d => {
     const w = findW(d.w); if (!w) return;
@@ -798,6 +843,11 @@ function onInput(ev) {
 function onChange(ev) {
   const t = ev.target;
   if (t.id === 'progex') { ui.progEx = t.value; ui.progMetric = null; render(); }
+  if (t.id === 'bw') {
+    const v = num(t.value);
+    if (v == null || v < 20 || v > 300) { t.value = fmt(S.settings.bw); toast('체중을 20~300kg 사이로 입력해주세요'); return; }
+    setBw(v); save(); toast('체중을 저장했어요'); return;
+  }
   if (t.id === 'importfile' && t.files[0]) importBackup(t.files[0]);
   // 세트 메모를 바꾸면 세트 번호 옆 ✎ 표시만 고친다 (화면 전체를 다시 그리면 다음에 누른 칸이 지워짐)
   if (t.dataset.f === 'note') { const { ex, s, e } = ctx(t.dataset); const b = s && document.querySelector(`.sn[data-s="${s.id}"]`); if (b) b.innerHTML = `${e.sets.indexOf(s) + 1}${s.rpe != null || s.note ? `<em>${s.rpe != null ? '@' + fmt(s.rpe) : ''}${s.note ? '✎' : ''}</em>` : ''}`; void ex; }
@@ -831,7 +881,7 @@ async function importBackup(file) {
     const n = data.workouts.length;
     if (!await ask(`백업 파일의 운동 ${n}회 기록으로 지금 데이터를 바꿀까요? 현재 기록은 사라져요.`)) return;
     S = data; S.routines ||= []; S.settings ||= { rest: 90 }; S.dayMarks ||= {}; S.since ||= S.workouts.map(w => w.date).sort()[0] || dstr();
-    save(); toast('백업을 불러왔어요'); go('today');
+    syncSeed(); save(); toast('백업을 불러왔어요'); go('today');
   } catch (e) { toast('불러오지 못했어요: ' + e.message); }
   finally { const i = $('#importfile'); if (i) i.value = ''; }
 }
@@ -980,7 +1030,7 @@ function demoData(weeks) {
     workouts.push(w);
   }
   const routines = Object.entries(PLAN).map(([name, list]) => ({ id: uid(), name, exIds: list.map(([n]) => id(n)) }));
-  return { v: 1, exercises, workouts, routines, dayMarks, since: dstr(start), settings: { rest: 90, restDays: [0, 3, 5] }, lastBackup: Date.now() };
+  return { v: 1, exercises, workouts, routines, dayMarks, since: dstr(start), seedV: SEED_V, settings: { rest: 90, restDays: [0, 3, 5], bw: 72 }, lastBackup: Date.now() };
 }
 
 /* ---------- 화면 켜두기 (Wake Lock) ---------- */

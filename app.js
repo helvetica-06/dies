@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.38.0';
+const VERSION = '1.39.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -95,6 +95,8 @@ const $ = (s, r = document) => r.querySelector(s);
 let _c = 0;
 const uid = () => Date.now().toString(36) + (_c++).toString(36) + Math.random().toString(36).slice(2, 6);
 const pad = n => String(n).padStart(2, '0');
+const mmss = v => `${Math.floor(v / 60)}:${pad(v % 60)}`; // 90 → 1:30
+const REST_PRESETS = [0, 60, 90, 120, 150, 180];
 const dstr = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const DOW = '일월화수목금토';
 const pdate = ds => { const [y, m, d] = ds.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -994,7 +996,7 @@ function viewSettings() {
   <p class="hint" id="bwlast">${bwLastText()}</p>
   <p class="hint">체중은 볼륨 계산에 써요. 딥스·풀업·친업은 '체중 + 추가 중량', 어시스트 종목은 '체중 − 보조 무게'로 계산해요. 지난 운동은 그때 체중으로 계산돼요.</p></section>
   <div class="lbl">휴식 타이머</div>
-  <section class="card"><div class="chips">${[0, 60, 90, 120, 150, 180].map(v => `<button class="chip${v === rest ? ' on' : ''}" data-act="rest" data-v="${v}">${v ? (v % 60 ? `${Math.floor(v / 60)}분 ${v % 60}초` : `${v / 60}분`) : '끄기'}</button>`).join('')}</div>
+  <section class="card"><div class="chips">${REST_PRESETS.map(v => `<button class="chip${v === rest ? ' on' : ''}" data-act="rest" data-v="${v}">${v ? mmss(v) : '끄기'}</button>`).join('')}<button class="chip${REST_PRESETS.includes(rest) ? '' : ' on'}" data-act="restedit">${REST_PRESETS.includes(rest) ? '직접 설정' : `직접 설정 ${mmss(rest)}`}</button></div>
   <p class="hint">세트 완료(✓)를 누르면 자동으로 시작돼요.</p>
   <div class="row-t"><div><b>휴식 중 화면 켜두기</b><small>타이머가 도는 동안 화면이 꺼지지 않게 해서, 끝날 때 소리가 확실히 나요. 타이머가 끝나면 다시 원래대로 꺼져요.</small></div>
     <button class="sw${keepAwake() ? ' on' : ''}" data-act="awaketoggle" role="switch" aria-checked="${keepAwake()}" aria-label="휴식 중 화면 켜두기"><i></i></button></div>
@@ -1060,6 +1062,12 @@ function renderSheet() {
     inner = `<div class="sh-head"><b>${sh.d === dstr() ? '오늘 몸 기록' : `${dlabel(sh.d)} 몸 기록`}</b><button class="lnk" data-act="sheetclose">닫기</button></div>
       <div class="bfs">${f('bw')}${f('fat')}</div><p class="hint">둘 중 하나만 적어도 돼요.</p>
       <div class="sh-foot"><button class="btn wide" data-act="bwsave">저장</button>${has ? '<button class="lnk red exdel" data-act="bwdel">이 날 기록 지우기</button>' : ''}</div>`;
+  } else if (sh.type === 'rest') {
+    const v = S.settings.rest || 90, f = (id, val, l) => `<label class="bf"><small>${l}</small><span><input class="in" id="${id}" ${numAttr(true)} data-s="rest" enterkeyhint="done" autocomplete="off" value="${val}" aria-label="${l}"></span></label>`;
+    inner = `<div class="sh-head"><b>휴식 시간</b><button class="lnk" data-act="sheetclose">닫기</button></div>
+      <div class="rtime">${f('rmin', Math.floor(v / 60), '분')}<b>:</b>${f('rsec', pad(v % 60), '초')}</div>
+      <p class="hint ctr">0:05부터 10:00까지 정할 수 있어요</p>
+      <div class="sh-foot"><button class="btn wide" data-act="restsave">저장</button></div>`;
   } else if (sh.type === 'exnote') {
     const x = exById(sh.id);
     inner = `<div class="sh-head"><b>${esc(x.name)} 메모</b><button class="lnk" data-act="sheetclose">닫기</button></div>
@@ -1435,6 +1443,12 @@ const A = {
   rdelex: d => { const r = findR(ui.routineId); r.exIds.splice(Number(d.i), 1); save(); render(); },
   rdelete: async d => { const r = findR(d.r); if (!await ask(`"${r.name || '이름 없는 루틴'}" 루틴을 삭제할까요? 운동 기록은 그대로 남아요.`)) return; S.routines.splice(S.routines.indexOf(r), 1); save(); go('routines'); },
   metric: d => { ui.progMetric = d.v; render(); },
+  restedit: () => openSheet({ type: 'rest' }),
+  restsave: () => {
+    const v = (num($('#rmin').value) || 0) * 60 + (num($('#rsec').value) || 0);
+    if (!Number.isInteger(v) || v < 5 || v > 600) return toast('0:05부터 10:00 사이로 적어주세요');
+    S.settings.rest = v; save(); closeSheet(); render(); toast(`휴식 시간을 ${mmss(v)}로 정했어요`);
+  },
   rest: d => { S.settings.rest = Number(d.v); save(); render(); },
   export: () => (DEMO ? toast('예시 모드에서는 백업할 수 없어요') : exportBackup()),
   import: () => (DEMO ? toast('예시 모드에서는 불러올 수 없어요') : $('#importfile').click()),

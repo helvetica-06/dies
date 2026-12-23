@@ -1,6 +1,6 @@
 :root {
   --bg: #0d0e10; --card: #17191c; --card2: #22252a; --line: #2c3036;
-  --tx: #f2f3f5; --mut: #8d929b; --ac: #c6f24e; --acd: rgba(198, 242, 78, .14); --red: #ff6b6b; --blue: #5aa9ff;
+  --tx: #f2f3f5; --mut: #8d929b; --ac: #b5de47; --acd: rgba(181, 222, 71, .14); --red: #ff6b6b; --blue: #529ae8;
   --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
   --tabh: 56px; /* 탭 바 높이: 화면 비율이 아니라 고정값 + 기기별 아래 여백(--sb) */
   color-scheme: dark;
@@ -464,7 +464,7 @@ html:has(body.locked) { background: var(--card); }
 .pkeys button { height: 50px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
 .in.padon { border-color: var(--ac); }
-.in.padon.fresh { background: rgba(198, 242, 78, .28); }
+.in.padon.fresh { background: rgba(181, 222, 71, .28); }
 [data-pad] { cursor: pointer; -webkit-user-select: none; user-select: none; }
 /* 펌핑 세트 이름 */
 .pumph { margin: 10px 2px 2px; color: var(--ac); font-size: 13px; font-weight: 700; }
@@ -476,3 +476,7 @@ html:has(body.locked) { background: var(--card); }
 .dbars .hint { margin-top: 6px; }
 /* 쉬는 날 */
 .card.restday { padding: 26px 14px; background: var(--blue); color: #0b1a2b; text-align: center; font-size: 20px; font-weight: 700; }
+/* 휴식 시간 직접 설정 */
+.rtime { display: flex; align-items: flex-end; justify-content: center; gap: 10px; max-width: 260px; margin: 4px auto 0; }
+.rtime > b { font-size: 26px; line-height: 56px; }
+.rtime .in { height: 56px; font-size: 24px; }

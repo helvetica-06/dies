@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.24.1';
+const VERSION = '1.24.2';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -842,8 +842,7 @@ function renderPickList() {
   let h = '';
   const eq = sh.part === '유산소' ? null : sh.equip;
   const list = S.exercises.filter(x => !x.hidden && (!sh.part || x.part === sh.part) && (!eq || equipOf(x) === eq) && (!q || x.name.toLowerCase().replace(/\s/g, '').includes(q.replace(/\s/g, ''))));
-  const addTop = !q && !sh.part && !eq; // '전체'에서는 맨 위, 부위·검색에서는 맨 아래
-  if (addTop) h += `<button class="pi new top" data-act="newex">＋ 종목 추가하기</button>`;
+  if (!q) h += `<button class="pi new top" data-act="newex">＋ 종목 추가하기</button>`;
   for (const p of PARTS) {
     const xs = list.filter(x => x.part === p);
     if (!xs.length) continue;
@@ -858,7 +857,6 @@ function renderPickList() {
   if (!list.length && !q) h += '<div class="empty sm">해당하는 종목이 없어요</div>';
   const exact = S.exercises.some(x => !x.hidden && x.name.toLowerCase() === q);
   if (q && !exact) h += `<button class="pi new" data-act="newex">＋ "${esc(sh.q.trim())}" 새 종목으로 만들기</button>`;
-  else if (!addTop) h += `<button class="pi new" data-act="newex">＋ 종목 추가하기</button>`;
   $('#plist').innerHTML = h;
   const b = $('#padd'); if (!b) return;
   b.disabled = !sh.sel.length;

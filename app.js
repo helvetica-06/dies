@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.17.0';
+const VERSION = '1.18.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -121,14 +121,17 @@ function lastUsedMap() {
 }
 /** 그 운동을 한 날의 체중. 체중을 바꾸면 이전 운동에는 예전 체중이 w.bw로 남는다(setBw). */
 const bwOf = w => (w && w.bw) || S.settings.bw || null;
-/** 어시스트 종목은 w를 '체중 - 보조 무게'(실제로 든 무게)로 바꿔서 돌려준다. 체중을 모르면 w는 null. */
+/** 몸 전체를 드는 맨몸 종목(딥스·풀업·친업). 푸시업·복근 운동은 체중 일부만 들어서 제외한다. */
+const fullBody = ex => ex.type === 'bodyweight' && /딥스|풀업|친업|턱걸이|pull[\s-]?ups?\b|chin[\s-]?ups?\b|\bdips?\b/i.test(ex.name);
+const usesBw = ex => ex.type === 'assist' || fullBody(ex);
+/** 체중을 쓰는 종목은 w를 실제로 든 무게(어시스트: 체중 - 보조, 딥스·풀업: 체중 + 추가)로 바꿔서 돌려준다. 체중을 모르면 null. */
 function effSet(ex, s, w) {
-  if (ex.type !== 'assist') return s;
+  if (!usesBw(ex)) return s;
   const bw = bwOf(w);
-  return { ...s, w: bw ? Math.max(0, bw - (s.w || 0)) : null };
+  return { ...s, w: bw ? Math.max(0, ex.type === 'assist' ? bw - (s.w || 0) : bw + (s.w || 0)) : null };
 }
 function volOf(ex, s, w) {
-  if (ex.type !== 'weight' && ex.type !== 'assist') return 0;
+  if (ex.type !== 'weight' && !usesBw(ex)) return 0;
   const x = effSet(ex, s, w);
   return (x.w || 0) * (x.r || 0);
 }
@@ -351,16 +354,16 @@ function entryHTML(w, e, idx) {
         <button data-act="edel" ${ids} aria-label="종목 삭제">✕</button>
       </div></div>
     ${prevLine}
-    ${ex.type === 'assist' ? assistNote(w) : ''}
+    ${usesBw(ex) ? bwNote(ex, w) : ''}
     <div class="set head"><span>세트</span><span>${h1}</span><span>${h2}</span><span>완료</span></div>
     ${rows}
     <button class="lnk addset" data-act="addset" ${ids}>＋ 세트 추가</button>
   </section>`;
 }
 
-function assistNote(w) {
+function bwNote(ex, w) {
   const bw = bwOf(w);
-  return bw ? `<p class="anote">체중 ${fmt(bw)}kg에서 보조 무게를 뺀 값으로 볼륨을 계산해요.</p>`
+  return bw ? `<p class="anote">${ex.type === 'assist' ? `체중 ${fmt(bw)}kg에서 보조 무게를 뺀 값으로` : `체중 ${fmt(bw)}kg에 추가 중량을 더한 값으로`} 볼륨을 계산해요.</p>`
     : `<button class="anote need" data-act="gobw">체중을 입력하면 볼륨이 계산돼요 ›</button>`;
 }
 function rowHTML(w, e, ex, s, i, p) {
@@ -469,7 +472,7 @@ function viewProgress() {
     ui.progEx = used.slice().sort((a, b) => (cnt[b.id] - cnt[a.id]) || (order[a.id] - order[b.id]) || (last[b.id] > last[a.id] ? 1 : -1))[0].id;
   }
   const ex = exById(ui.progEx);
-  const ms = METRICS[ex.type];
+  const ms = fullBody(ex) ? [...METRICS.bodyweight, ['vol', '볼륨', 'kg']] : METRICS[ex.type];
   if (!ms.some(m => m[0] === ui.progMetric)) ui.progMetric = ms[0][0];
   const [mk, ml, mu] = ms.find(m => m[0] === ui.progMetric);
 
@@ -484,7 +487,7 @@ function viewProgress() {
     .map(w => ({ w, e: w.entries.find(e => e.exId === ex.id && e.sets.some(hasVal)) })).filter(x => x.e);
   const pts = sessions.map(({ w, e }) => ({ date: w.date, y: metricOf(mk, e.sets, ex, w) })).filter(p => p.y > 0);
   h += `<section class="card chart">${chart(pts, mu)}</section>`;
-  if (ex.type === 'assist') h += assistNote(null);
+  if (usesBw(ex)) h += bwNote(ex, null);
 
   // 개인 기록
   const all = sessions.flatMap(({ w, e }) => e.sets.filter(hasVal).map(s => ({ s: effSet(ex, s, w), date: w.date })));
@@ -560,7 +563,7 @@ function viewSettings() {
   <p class="hint">${!restConfigured() ? '쉬는 요일을 골라주세요. 달력에 고른 요일은 파란 –로, 나머지 요일에 운동을 안 하면 X로 표시돼요.' : S.settings.restDays.length ? `매주 ${S.settings.restDays.map(i => DOW[i]).join('·')}요일은 쉬고, 나머지 요일에 운동을 안 하면 X로 표시돼요.` : '쉬는 요일 없이 매일 운동으로 설정됐어요.'} 그날만 다르면 달력에서 날짜를 눌러 바꿀 수 있어요.</p></section>
   <div class="lbl">체중</div>
   <section class="card"><div class="bwrow"><input class="in" id="bw" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${fmt(S.settings.bw)}" placeholder="예: 70" aria-label="체중"><span>kg</span></div>
-  <p class="hint">어시스트 종목의 볼륨을 '체중 − 보조 무게'로 계산할 때 써요. 체중을 바꿔도 지난 운동은 그때 체중으로 남아요.</p></section>
+  <p class="hint">볼륨 계산에 써요. 딥스·풀업·친업은 '체중 + 추가 중량', 어시스트 종목은 '체중 − 보조 무게'로 계산해요. 체중을 바꿔도 지난 운동은 그때 체중으로 남아요.</p></section>
   <div class="lbl">휴식 타이머</div>
   <section class="card"><div class="chips">${[0, 60, 90, 120, 150, 180].map(v => `<button class="chip${v === rest ? ' on' : ''}" data-act="rest" data-v="${v}">${v ? (v % 60 ? `${Math.floor(v / 60)}분 ${v % 60}초` : `${v / 60}분`) : '끄기'}</button>`).join('')}</div>
   <p class="hint">세트 완료(✓)를 누르면 자동으로 시작돼요.</p>

@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.24.0';
+const VERSION = '1.24.1';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -832,6 +832,7 @@ function renderSheet() {
 const hasRecord = exId => S.workouts.some(w => w.entries.some(e => e.exId === exId && e.sets.some(hasVal)));
 /** 유산소(분·km)와 나머지(kg·회)는 입력칸이 달라서, 기록이 있으면 서로 바꾸지 못하게 한다 */
 function typeLocked(sh, type) {
+  if (sh.equip === '맨몸' && sh.etype === 'bodyweight' && (type === 'weight' || type === 'assist')) return true; // 기구를 먼저 바꿔야 한다
   return !!sh.exId && hasRecord(sh.exId) && (exById(sh.exId).type === 'cardio') !== (type === 'cardio');
 }
 function renderPickList() {
@@ -913,9 +914,14 @@ const A = {
     openSheet({ type: 'newex', exId: x.id, name: x.name, part: x.part, equip: equipOf(x), etype: x.type, note: x.note || '', goals: { ...x.goals }, back });
   },
   newexback: () => backToPick(ui.sheet.back),
-  nxequip: d => { ui.sheet.equip = d.v; renderSheet(); },
+  // 기구와 기록 방식의 '맨몸'은 늘 같이 움직인다
+  nxequip: d => {
+    const sh = ui.sheet; sh.equip = d.v;
+    if (d.v === '맨몸') sh.etype = 'bodyweight'; else if (sh.etype === 'bodyweight') sh.etype = 'weight';
+    renderSheet();
+  },
   nxpart: d => { ui.sheet.part = d.v; if (d.v === '유산소' && !ui.sheet.exId) ui.sheet.etype = 'cardio'; renderSheet(); },
-  nxtype: d => { ui.sheet.etype = d.v; renderSheet(); },
+  nxtype: d => { ui.sheet.etype = d.v; if (d.v === 'bodyweight') ui.sheet.equip = '맨몸'; renderSheet(); },
   newexsave: () => {
     const sh = ui.sheet;
     const name = (sh.name || '').trim(), note = (sh.note || '').trim();

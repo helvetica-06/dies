@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.39.0';
+const VERSION = '1.39.1';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -1102,8 +1102,7 @@ function renderSheet() {
       ${ws.map(workoutCard).join('')}
       <div class="lbl">이 날 계획</div>
       <div class="chips dayplan two"><button class="chip${planFor(ds) === 'work' ? ' on' : ''}" data-act="daymark" data-v="work">운동</button><button class="chip${planFor(ds) === 'rest' ? ' on' : ''}" data-act="daymark" data-v="rest">휴식</button></div>
-      <p class="hint">${!planFor(ds) ? '운동하는 날인지 쉬는 날인지 골라주세요. 설정에서 쉬는 요일을 정해두면 자동으로 골라져요.' : planFor(ds) === 'rest' ? '쉬는 날이에요. 운동 안 해도 X가 붙지 않아요.' : '운동하는 날이에요. 안 하면 X가 붙어요.'}${mk ? ' 이 날짜만 요일 설정과 다르게 바꿨어요.' : ''}</p>
-      ${!ws.length && ds <= t ? `<div class="sh-foot"><button class="btn wide" data-act="daylog" data-d="${ds}">이 날 운동 기록하기</button></div>` : ''}`;
+      <p class="hint">${!planFor(ds) ? '운동하는 날인지 쉬는 날인지 골라주세요. 설정에서 쉬는 요일을 정해두면 자동으로 골라져요.' : planFor(ds) === 'rest' ? '쉬는 날이에요. 운동 안 해도 X가 붙지 않아요.' : '운동하는 날이에요. 안 하면 X가 붙어요.'}${mk ? ' 이 날짜만 요일 설정과 다르게 바꿨어요.' : ''}</p>`;
   } else if (sh.type === 'pastnew') {
     const y = new Date(); y.setDate(y.getDate() - 1);
     inner = `<div class="sh-head"><b>다른 날 기록 추가</b><button class="lnk" data-act="sheetclose">닫기</button></div>
@@ -1418,7 +1417,6 @@ const A = {
     if (d.v === def) delete S.dayMarks[ds]; else S.dayMarks[ds] = d.v;
     save(); renderSheet(); render();
   },
-  daylog: d => logDate(d.d),
   calfold: () => { ui.calOpen = !ui.calOpen; render(); },
   histnav: d => { ui.histMonth = d.v; ui.histPart = ui.histEx = null; render(); },
   histval: d => { ui.histVal = d.v; ui.histPart = ui.histEx = null; render(); },

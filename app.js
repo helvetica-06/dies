@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.40.3';
+const VERSION = '1.41.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -727,12 +727,20 @@ function viewEdit() {
 function viewRoutines() {
   let h = `<header class="ph"><h1>루틴</h1><div class="phb"><button class="btn sm ghost" data-act="exmanage">종목 설정</button><button class="btn sm" data-act="rnew">＋ 새 루틴</button></div></header>`;
   if (!S.routines.length) return h + `<div class="empty">예: "Push Day", "Leg Day"처럼<br>자주 하는 종목 묶음을 만들어두세요.</div>`;
+  const many = S.routines.length > 1;
+  if (ui.rsort && many) {
+    const last = S.routines.length - 1, nm = r => esc(r.name || '이름 없는 루틴');
+    return h + `<section class="card">${S.routines.map((r, i) => `<div class="ri"><span>${nm(r)}</span><div class="emenu">
+      <button data-act="rorder" data-r="${r.id}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="${nm(r)} 위로">↑</button>
+      <button data-act="rorder" data-r="${r.id}" data-d="1" ${i === last ? 'disabled' : ''} aria-label="${nm(r)} 아래로">↓</button></div></div>`).join('')}</section>
+      <p class="hint">Start!를 눌렀을 때도 이 순서로 나와요.</p><button class="btn wide" data-act="rsort">완료</button>`;
+  }
   for (const r of S.routines) {
     const names = r.exIds.map(id => (exById(id) || {}).name).filter(Boolean);
     h += `<button class="card rc" data-act="redit" data-r="${r.id}">
       <span class="rc-main"><b>${esc(r.name || '이름 없는 루틴')}</b><small>${esc(names.join(' · ') || '종목 없음')}</small></span><i class="rc-go" aria-hidden="true">›</i></button>`;
   }
-  return h;
+  return h + (many ? '<button class="lnk center" data-act="rsort">순서 바꾸기</button>' : '');
 }
 
 function viewRoutineEdit() {
@@ -1184,7 +1192,7 @@ function ctx(d) {
   const s = e && d.s ? e.sets.find(x => x.id === d.s) : null;
   return { w, e, s, ex: e && exById(e.exId) };
 }
-function go(view) { ui.view = view; render(); scroller().scrollTop = 0; }
+function go(view) { ui.view = view; ui.rsort = false; render(); scroller().scrollTop = 0; }
 
 const A = {
   tab: d => { ui.editId = null; go(d.v); },
@@ -1446,6 +1454,8 @@ const A = {
   },
   rnew: () => { const r = { id: uid(), name: '', exIds: [] }; S.routines.push(r); save(); ui.routineId = r.id; go('redit'); setTimeout(() => { const i = $('.title-in'); i && i.focus(); }, 50); },
   redit: d => { ui.routineId = d.r; go('redit'); },
+  rsort: () => { ui.rsort = !ui.rsort; render(); },
+  rorder: d => { const a = S.routines, i = a.findIndex(r => r.id === d.r), j = i + Number(d.d); if (i < 0 || !a[j]) return; [a[i], a[j]] = [a[j], a[i]]; save(); render(); },
   rmove: d => { const r = findR(ui.routineId); const i = Number(d.i), j = i + Number(d.d); [r.exIds[i], r.exIds[j]] = [r.exIds[j], r.exIds[i]]; save(); render(); },
   rdelex: d => { const r = findR(ui.routineId); r.exIds.splice(Number(d.i), 1); save(); render(); },
   rdelete: async d => { const r = findR(d.r); if (!await ask(`"${r.name || '이름 없는 루틴'}" 루틴을 삭제할까요? 운동 기록은 그대로 남아요.`)) return; S.routines.splice(S.routines.indexOf(r), 1); save(); go('routines'); },

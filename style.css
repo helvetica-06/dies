@@ -487,3 +487,9 @@ html:has(body.locked) { background: var(--card); }
 .kb-open #tabs { display: none; }
 .kb-open #sheet { top: var(--kbt); bottom: var(--kbb); }
 .kb-open .timer { bottom: calc(var(--kbb) + 10px); }
+
+/* 루틴 카드 길게 눌러 옮기기 */
+.rc { -webkit-touch-callout: none; }
+.rc.shifting { transition: transform .18s ease; }
+.rc.dragging { position: relative; z-index: 5; background: var(--card2); box-shadow: 0 10px 28px rgba(0, 0, 0, .55); }
+.lnk.rsortb { margin-top: 2px; font-size: 13px; color: var(--mut); }

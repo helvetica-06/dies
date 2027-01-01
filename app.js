@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.41.0';
+const VERSION = '1.42.0';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -740,7 +740,7 @@ function viewRoutines() {
     h += `<button class="card rc" data-act="redit" data-r="${r.id}">
       <span class="rc-main"><b>${esc(r.name || '이름 없는 루틴')}</b><small>${esc(names.join(' · ') || '종목 없음')}</small></span><i class="rc-go" aria-hidden="true">›</i></button>`;
   }
-  return h + (many ? '<button class="lnk center" data-act="rsort">순서 바꾸기</button>' : '');
+  return h + (many ? '<p class="hint ctr">카드를 길게 누른 채 끌면 순서를 바꿀 수 있어요</p><button class="lnk center rsortb" data-act="rsort">버튼으로 바꾸기</button>' : '');
 }
 
 function viewRoutineEdit() {
@@ -1843,6 +1843,65 @@ function setupUpdates() {
   }).catch(() => {});
   document.addEventListener('focusout', () => setTimeout(tryUpdateReload, 400));
 }
+
+/* ---------- 루틴 카드 길게 눌러 옮기기 ---------- */
+const drag = { card: null, on: false, timer: 0, raf: 0 };
+function dragEnd(drop) {
+  clearTimeout(drag.timer); cancelAnimationFrame(drag.raf);
+  const { card, on, from, to, cards } = drag;
+  Object.assign(drag, { card: null, on: false });
+  if (!on) return;
+  cards.forEach(c => { c.style.transform = ''; c.classList.remove('dragging', 'shifting'); });
+  // 손을 뗄 때 따라오는 클릭이 루틴을 열지 않게 막는다
+  const stop = e => { e.preventDefault(); e.stopPropagation(); };
+  document.addEventListener('click', stop, { capture: true, once: true });
+  setTimeout(() => document.removeEventListener('click', stop, true), 350);
+  const i = S.routines.findIndex(r => r.id === card.dataset.r);
+  if (drop && card.isConnected && from !== to && i === from) { S.routines.splice(to, 0, S.routines.splice(from, 1)[0]); save(); render(); }
+}
+function dragPlace() {
+  const { card, cards, rects, from } = drag;
+  const dy = drag.y - drag.y0 + scroller().scrollTop - drag.scroll0, mid = rects[from].mid + dy;
+  let to = 0;
+  rects.forEach((r, i) => { if (i !== from && mid > r.mid) to++; });
+  drag.to = to;
+  const step = rects.length > 1 ? rects[1].top - rects[0].top : 0;
+  card.style.transform = `translateY(${dy}px) scale(1.02)`;
+  cards.forEach((c, i) => { if (c !== card) c.style.transform = `translateY(${i > from && i <= to ? -step : i < from && i >= to ? step : 0}px)`; });
+}
+function dragLoop() {
+  if (!drag.on) return;
+  if (!drag.card.isConnected) { dragEnd(false); return; }
+  const v = scroller(), b = v.getBoundingClientRect(), edge = 60;
+  const d = drag.y < b.top + edge ? -7 : drag.y > b.bottom - edge ? 7 : 0;
+  if (d) { const was = v.scrollTop; v.scrollTop = Math.max(0, Math.min(drag.max, was + d)); if (v.scrollTop !== was) dragPlace(); }
+  drag.raf = requestAnimationFrame(dragLoop);
+}
+document.addEventListener('pointerdown', e => {
+  if (drag.card) { dragEnd(false); return; }
+  const card = e.target.closest && e.target.closest('.rc');
+  if (!card || e.button || S.routines.length < 2) return;
+  Object.assign(drag, { card, on: false, id: e.pointerId, x0: e.clientX, y0: e.clientY, y: e.clientY });
+  drag.timer = setTimeout(() => {
+    if (!card.isConnected) { dragEnd(false); return; }
+    const v = scroller(), cards = [...document.querySelectorAll('.rc')];
+    const rects = cards.map(c => { const r = c.getBoundingClientRect(); return { top: r.top, mid: (r.top + r.bottom) / 2 }; });
+    const from = cards.indexOf(card);
+    Object.assign(drag, { on: true, cards, rects, from, to: from, scroll0: v.scrollTop, max: v.scrollHeight - v.clientHeight });
+    cards.forEach(c => c.classList.add(c === card ? 'dragging' : 'shifting'));
+    if (navigator.vibrate) navigator.vibrate(15);
+    dragPlace(); dragLoop();
+  }, 380);
+});
+document.addEventListener('pointermove', e => {
+  if (!drag.card || e.pointerId !== drag.id) return;
+  if (!drag.on) { if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 9) dragEnd(false); return; }
+  drag.y = e.clientY; dragPlace();
+});
+document.addEventListener('pointerup', e => { if (drag.card && e.pointerId === drag.id) dragEnd(true); });
+document.addEventListener('pointercancel', e => { if (drag.card && e.pointerId === drag.id) dragEnd(false); });
+document.addEventListener('touchmove', e => { if (drag.on && e.cancelable) e.preventDefault(); }, { passive: false }); // 끄는 동안 화면 스크롤 막기
+document.addEventListener('contextmenu', e => { if (drag.card) e.preventDefault(); }); // 안드로이드 길게 누르기 메뉴
 
 /* ---------- iOS 키보드 뒤처리 ----------
    키보드가 닫힌 뒤 iOS가 페이지 전체를 위로 밀어둔 채 두는 경우가 있어, 원래 위치로 되돌린다.

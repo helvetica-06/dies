@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.40.0';
+const VERSION = '1.40.1';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -1844,6 +1844,32 @@ document.addEventListener('focusout', () => setTimeout(() => {
 }, 120));
 if (window.visualViewport) {
   visualViewport.addEventListener('resize', () => { if (window.innerHeight - visualViewport.height < 80) resetPageShift(); });
+}
+
+/* ---------- 글자 키보드 피하기 ----------
+   글자 키보드는 창 크기를 줄이지 않고 화면을 덮기만 한다(아이폰·안드로이드 공통).
+   실제로 보이는 영역(visualViewport)을 재서 열린 창과 본문을 키보드 위쪽에만 그리고, 쓰는 칸을 보이는 곳으로 옮긴다. */
+function keepFieldVisible() {
+  const i = document.activeElement, sc = i && i.matches('input, textarea') && i.closest('.fbody, .plist, #view');
+  if (!sc) return;
+  const r = i.getBoundingClientRect(), b = sc.getBoundingClientRect(), gap = 12;
+  if (r.bottom > b.bottom - gap) sc.scrollTop += Math.min(r.bottom - b.bottom + gap, r.top - b.top - gap);
+  else if (r.top < b.top + gap) sc.scrollTop += r.top - b.top - gap;
+}
+function fitKeyboard() {
+  const v = window.visualViewport, root = document.documentElement;
+  const open = Math.abs(v.scale - 1) < .02 && window.innerHeight - v.height > 120;
+  root.classList.toggle('kb-open', open);
+  if (!open) return;
+  const b = document.body.getBoundingClientRect();
+  root.style.setProperty('--kbt', `${Math.max(0, Math.round(v.offsetTop - b.top))}px`);
+  root.style.setProperty('--kbb', `${Math.max(0, Math.round(b.bottom - v.offsetTop - v.height))}px`);
+}
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', () => { fitKeyboard(); keepFieldVisible(); });
+  visualViewport.addEventListener('scroll', fitKeyboard);
+  // 키보드가 이미 열린 채 다른 칸으로 옮긴 경우
+  document.addEventListener('focusin', () => setTimeout(() => { if (document.documentElement.classList.contains('kb-open')) keepFieldVisible(); }, 60));
 }
 
 /* ---------- 화면 크기 맞추기 ----------

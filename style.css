@@ -480,3 +480,10 @@ html:has(body.locked) { background: var(--card); }
 .rtime { display: flex; align-items: flex-end; justify-content: center; gap: 10px; max-width: 260px; margin: 4px auto 0; }
 .rtime > b { font-size: 26px; line-height: 56px; }
 .rtime .in { height: 56px; font-size: 24px; }
+
+/* 글자 키보드가 열린 동안: 보이는 영역 안에만 그린다 */
+.kb-open { --sb: 0px !important; }
+.kb-open body { padding-top: max(var(--st), var(--kbt)); padding-bottom: var(--kbb); }
+.kb-open #tabs { display: none; }
+.kb-open #sheet { top: var(--kbt); bottom: var(--kbb); }
+.kb-open .timer { bottom: calc(var(--kbb) + 10px); }

@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.40.1';
+const VERSION = '1.40.2';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -1842,9 +1842,6 @@ document.addEventListener('focusout', () => setTimeout(() => {
   const a = document.activeElement;
   if (!a || a === document.body) resetPageShift();
 }, 120));
-if (window.visualViewport) {
-  visualViewport.addEventListener('resize', () => { if (window.innerHeight - visualViewport.height < 80) resetPageShift(); });
-}
 
 /* ---------- 글자 키보드 피하기 ----------
    글자 키보드는 창 크기를 줄이지 않고 화면을 덮기만 한다(아이폰·안드로이드 공통).
@@ -1856,21 +1853,42 @@ function keepFieldVisible() {
   if (r.bottom > b.bottom - gap) sc.scrollTop += Math.min(r.bottom - b.bottom + gap, r.top - b.top - gap);
   else if (r.top < b.top + gap) sc.scrollTop += r.top - b.top - gap;
 }
+const IOS = /iP(hone|od|ad)/.test(navigator.userAgent);
+const typing = () => { const a = document.activeElement; return !!a && a.matches('input, textarea') && !a.readOnly && !['checkbox', 'file', 'range', 'date'].includes(a.type); };
+let kbWait = 0, kbGuess = false, kbLast = '';
+/* 아이폰은 키보드가 열리면 innerHeight까지 같이 줄여서 알려줄 때가 있어, innerHeight와 비교하면 키보드를 놓친다.
+   그래서 키보드에 영향받지 않는 앱 틀(body)의 바닥과 비교한다. */
 function fitKeyboard() {
-  const v = window.visualViewport, root = document.documentElement;
-  const open = Math.abs(v.scale - 1) < .02 && window.innerHeight - v.height > 120;
+  const v = window.visualViewport, root = document.documentElement, b = document.body.getBoundingClientRect();
+  const flat = !v || Math.abs(v.scale - 1) < .02;
+  const top = v ? v.offsetTop : 0, hidden = v ? b.height - v.height : 0;
+  const seen = flat && hidden > 120;
+  if (seen) kbGuess = false;
+  const was = root.classList.contains('kb-open'), open = seen || (kbGuess && typing());
   root.classList.toggle('kb-open', open);
-  if (!open) return;
-  const b = document.body.getBoundingClientRect();
-  root.style.setProperty('--kbt', `${Math.max(0, Math.round(v.offsetTop - b.top))}px`);
-  root.style.setProperty('--kbb', `${Math.max(0, Math.round(b.bottom - v.offsetTop - v.height))}px`);
+  if (!open) { if (was) resetPageShift(); return; }
+  root.style.setProperty('--kbt', `${seen ? Math.max(0, Math.round(top - b.top)) : 0}px`);
+  root.style.setProperty('--kbb', `${seen ? Math.max(0, Math.round(b.bottom - top - v.height)) : Math.round(b.height * .46)}px`);
+  kbLast = `키보드 ${seen ? '잼' : '어림'} · 틀 ${Math.round(b.height)} 보임 ${v ? Math.round(v.height) : '-'} 창 ${innerHeight} 밀림 ${Math.round(top)}/${Math.round(window.scrollY)}`;
 }
+const kbSync = () => { fitKeyboard(); if (document.documentElement.classList.contains('kb-open')) keepFieldVisible(); };
 if (window.visualViewport) {
-  visualViewport.addEventListener('resize', () => { fitKeyboard(); keepFieldVisible(); });
+  visualViewport.addEventListener('resize', kbSync);
   visualViewport.addEventListener('scroll', fitKeyboard);
-  // 키보드가 이미 열린 채 다른 칸으로 옮긴 경우
-  document.addEventListener('focusin', () => setTimeout(() => { if (document.documentElement.classList.contains('kb-open')) keepFieldVisible(); }, 60));
 }
+function guessKeyboard() {
+  kbGuess = true; kbSync();
+  // 쓰던 칸이 화면에서 사라지면 focusout이 안 올 수 있어, 입력이 끝났는지 직접 살핀다
+  const t = setInterval(() => { if (kbGuess && typing()) return; clearInterval(t); kbGuess = false; fitKeyboard(); }, 300);
+}
+document.addEventListener('focusin', () => {
+  clearTimeout(kbWait);
+  if (!typing()) return;
+  [60, 350].forEach(t => setTimeout(kbSync, t));
+  // 아이폰이 키보드 높이를 끝내 알려주지 않으면, 보통 키보드 높이만큼 비워 둔다
+  kbWait = setTimeout(() => { if (IOS && typing()) guessKeyboard(); }, 700);
+});
+document.addEventListener('focusout', () => setTimeout(() => { if (!typing()) { clearTimeout(kbWait); kbGuess = false; fitKeyboard(); } }, 150));
 
 /* ---------- 화면 크기 맞추기 ----------
    홈 화면 앱(상태 표시줄 투명)에서 iOS가 창 높이를 상태 표시줄만큼 짧게 잡는 경우가 있다.
@@ -1898,7 +1916,7 @@ function fitScreen() {
 }
 function screenDiag() {
   const i = safeInsets();
-  return `화면 ${screen.width}×${screen.height} · 창 ${innerWidth}×${innerHeight} · 틀 ${Math.round(document.body.getBoundingClientRect().height)} · 여백 위 ${i.t} 아래 ${i.b}${STANDALONE ? ' · 앱' : ''}`;
+  return `화면 ${screen.width}×${screen.height} · 창 ${innerWidth}×${innerHeight} · 틀 ${Math.round(document.body.getBoundingClientRect().height)} · 여백 위 ${i.t} 아래 ${i.b}${STANDALONE ? ' · 앱' : ''}${kbLast ? ` · ${kbLast}` : ''}`;
 }
 fitScreen();
 addEventListener('resize', fitScreen);

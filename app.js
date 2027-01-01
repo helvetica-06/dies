@@ -1,7 +1,7 @@
 'use strict';
 /* Dies — Nulla dies sine linea. 하루도 빠짐없이, 한 줄씩. */
 
-const VERSION = '1.40.2';
+const VERSION = '1.40.3';
 const KEY = 'dies.v1';
 const TKEY = 'dies.timer';
 const PARTS = ['가슴', '등', '하체', '어깨', '팔', '복근', '유산소', '기타'];
@@ -1861,20 +1861,23 @@ let kbWait = 0, kbGuess = false, kbLast = '';
 function fitKeyboard() {
   const v = window.visualViewport, root = document.documentElement, b = document.body.getBoundingClientRect();
   const flat = !v || Math.abs(v.scale - 1) < .02;
-  const top = v ? v.offsetTop : 0, hidden = v ? b.height - v.height : 0;
+  // 아이폰은 키보드를 열며 앱 틀째 위로 밀어 올리고, 그때 b.top이 이미 그만큼 음수로 나온다.
+  // 여기에 offsetTop까지 더하면 밀린 만큼을 두 번 세어 위쪽이 비어 버린다.
+  const top = b.top < -1 ? 0 : v ? v.offsetTop : 0, hidden = v ? b.height - v.height : 0;
   const seen = flat && hidden > 120;
   if (seen) kbGuess = false;
   const was = root.classList.contains('kb-open'), open = seen || (kbGuess && typing());
   root.classList.toggle('kb-open', open);
   if (!open) { if (was) resetPageShift(); return; }
-  root.style.setProperty('--kbt', `${seen ? Math.max(0, Math.round(top - b.top)) : 0}px`);
+  root.style.setProperty('--kbt', `${Math.max(0, Math.round(top - b.top))}px`);
   root.style.setProperty('--kbb', `${seen ? Math.max(0, Math.round(b.bottom - top - v.height)) : Math.round(b.height * .46)}px`);
-  kbLast = `키보드 ${seen ? '잼' : '어림'} · 틀 ${Math.round(b.height)} 보임 ${v ? Math.round(v.height) : '-'} 창 ${innerHeight} 밀림 ${Math.round(top)}/${Math.round(window.scrollY)}`;
+  kbLast = `키보드 ${seen ? '잼' : '어림'} · 틀 ${Math.round(b.height)} 보임 ${v ? Math.round(v.height) : '-'} 창 ${innerHeight} 밀림 ${v ? Math.round(v.offsetTop) : '-'}/${Math.round(window.scrollY)}/${Math.round(b.top)}`;
 }
 const kbSync = () => { fitKeyboard(); if (document.documentElement.classList.contains('kb-open')) keepFieldVisible(); };
 if (window.visualViewport) {
   visualViewport.addEventListener('resize', kbSync);
   visualViewport.addEventListener('scroll', fitKeyboard);
+  window.addEventListener('scroll', fitKeyboard);
 }
 function guessKeyboard() {
   kbGuess = true; kbSync();
@@ -1884,7 +1887,7 @@ function guessKeyboard() {
 document.addEventListener('focusin', () => {
   clearTimeout(kbWait);
   if (!typing()) return;
-  [60, 350].forEach(t => setTimeout(kbSync, t));
+  [60, 350, 700, 1100].forEach(t => setTimeout(kbSync, t));
   // 아이폰이 키보드 높이를 끝내 알려주지 않으면, 보통 키보드 높이만큼 비워 둔다
   kbWait = setTimeout(() => { if (IOS && typing()) guessKeyboard(); }, 700);
 });
